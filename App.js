@@ -1,4 +1,4 @@
-// To Do full scheduling, optional note titles, Delete buttons, opaque scheme menus
+// +/-15 buttons on timeline blocks
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -192,6 +192,14 @@ export default function App() {
     }
   };
 
+  const adjustDuration = (id, deltaMinutes) => {
+    const item = scheduled.find(s => s.id === id);
+    if (!item) return;
+    const currentEnd = timeToMinutes(item.endTime || item.time);
+    const newEnd = Math.max(timeToMinutes(item.time) + 15, currentEnd + deltaMinutes);
+    updateScheduled(id, { endTime: minutesToTime(newEnd) });
+  };
+
   const addSaved = (item) => setSavedItems([...savedItems, { ...item, id: Date.now() }]);
   const updateSaved = (id, updates) => setSavedItems(savedItems.map(s => s.id === id ? { ...s, ...updates } : s));
   const deleteSaved = (id) => setSavedItems(savedItems.filter(s => s.id !== id));
@@ -227,6 +235,15 @@ export default function App() {
   const updateNote = (id, updates) => setNotes(notes.map(n => n.id === id ? { ...n, ...updates } : n));
   const deleteNote = (id) => setNotes(notes.filter(n => n.id !== id));
 
+  const addTodoToProject = (todoName, projectId) => {
+    const p = projects.find(pr => pr.id === projectId);
+    if (!p) return;
+    const openCount = (p.segments || []).filter(s => !s.done).length;
+    if (openCount >= 8) return;
+    const segments = [...(p.segments || []), { id: Date.now(), name: todoName, done: false }];
+    updateProject(projectId, { segments });
+  };
+
   const dayScheduled = scheduled.filter(s => s.dateKey === viewKey);
   const homeScheduled = scheduled.filter(s => s.dateKey === todayKey && !s.done);
 
@@ -242,7 +259,7 @@ export default function App() {
         headerStyle: { backgroundColor: bgColor },
         headerTitleStyle: { color: '#3A3330' }
       }}>
-        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} cardBg={cardBg} getDayBounds={getDayBounds} todayKey={todayKey} getCategory={getCategory} buttonColor={buttonColor} todoItems={todoItems} notes={notes} />}</Tab.Screen>
+        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} cardBg={cardBg} getDayBounds={getDayBounds} todayKey={todayKey} getCategory={getCategory} buttonColor={buttonColor} todoItems={todoItems} notes={notes} addTodo={addTodo} addScheduled={addScheduled} projects={projects.filter(p => !p.completed)} addTodoToProject={addTodoToProject} showModal={showModal} inputBg={inputBg} />}</Tab.Screen>
         <Tab.Screen name="Day">{() => (
           <DayScreen
             currentDate={currentDate}
@@ -253,6 +270,7 @@ export default function App() {
             updateScheduled={updateScheduled}
             deleteScheduled={deleteScheduled}
             toggleDone={toggleDone}
+            adjustDuration={adjustDuration}
             savedItems={savedItems}
             holidays={US_HOLIDAYS}
             recurring={recurring}
@@ -324,6 +342,7 @@ export default function App() {
             projects={projects.filter(p => !p.completed)}
             showModal={showModal}
             scheduled={scheduled}
+            addTodoToProject={addTodoToProject}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Saved">{() => (
@@ -408,7 +427,20 @@ function Dropdown({ label, value, options, onSelect, inputBg, cardBg }) {
   );
 }
 
-function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, todayKey, getCategory, buttonColor, todoItems, notes }) {
+function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, todayKey, getCategory, buttonColor, todoItems, notes, addTodo, addScheduled, projects, addTodoToProject, showModal, inputBg }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [newTodo, setNewTodo] = useState('');
+  const [schedulingTodoId, setSchedulingTodoId] = useState(null);
+  const [schedDate, setSchedDate] = useState(new Date());
+  const [schedHour, setSchedHour] = useState(9);
+  const [schedMinute, setSchedMinute] = useState(0);
+  const [schedAmpm, setSchedAmpm] = useState('AM');
+  const [schedEndHour, setSchedEndHour] = useState(9);
+  const [schedEndMinute, setSchedEndMinute] = useState(30);
+  const [schedEndAmpm, setSchedEndAmpm] = useState('AM');
+  const [attachToProject, setAttachToProject] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
+
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = new Date();
   const bounds = getDayBounds(todayKey);
@@ -426,6 +458,43 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
   });
   const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
   const openTodos = todoItems.filter(t => !t.done).slice(0, 3);
+
+  const checkOverlap = (startMin, endMin, dateKeyStr) => {
+    return scheduled.some(item => {
+      if (item.dateKey !== dateKeyStr) return false;
+      const s = timeToMinutes(item.time);
+      const e = Math.max(s, timeToMinutes(item.endTime || item.time));
+      return startMin < e && endMin > s;
+    });
+  };
+
+  const scheduleTodo = (todo) => {
+    if (attachToProject && selectedProjectId) {
+      addTodoToProject(todo.name, selectedProjectId);
+      setSchedulingTodoId(null);
+      setAttachToProject(false);
+      return;
+    }
+    const time = formatTime(schedHour, schedMinute, schedAmpm);
+    const endTime = formatTime(schedEndHour, schedEndMinute, schedEndAmpm);
+    const startMin = timeToMinutes(time);
+    const endMin = timeToMinutes(endTime);
+    const dateKeyStr = dateKey(schedDate);
+    if (endMin <= startMin) {
+      showModal('Invalid times', 'End time must be after start time.', null);
+      return;
+    }
+    const overlaps = checkOverlap(startMin, endMin, dateKeyStr);
+    const doAdd = () => {
+      addScheduled({ name: todo.name, time, endTime, categoryId: 0, todoId: todo.id, dateKey: dateKeyStr });
+      setSchedulingTodoId(null);
+    };
+    if (overlaps) {
+      showModal('Time overlap', 'This overlaps another item. Override and schedule anyway?', doAdd);
+      return;
+    }
+    doAdd();
+  };
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
@@ -447,21 +516,62 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
       ))}
       {sorted.length === 0 && <Text style={styles.subtitle}>Nothing scheduled yet</Text>}
 
-      {openTodos.length > 0 && (
-        <>
-          <Text style={styles.section}>To Do</Text>
-          {openTodos.map(t => (
-            <View key={t.id} style={[styles.card, { backgroundColor: cardBg }]}>
-              <Text style={styles.cardTitle}>{t.name}</Text>
+      <Text style={styles.section}>To Do</Text>
+      {openTodos.map(t => (
+        <View key={t.id}>
+          <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <Text style={[styles.cardTitle, { flex: 1 }]}>{t.name}</Text>
+            <TouchableOpacity onPress={() => setSchedulingTodoId(schedulingTodoId === t.id ? null : t.id)}><Text style={{ color: '#C97B7B' }}>Schedule</Text></TouchableOpacity>
+          </View>
+          {schedulingTodoId === t.id && (
+            <View style={[styles.card, { backgroundColor: cardBg }]}>
+              <Text style={styles.label}>Schedule or attach</Text>
+              <TouchableOpacity style={[styles.checkBox, { backgroundColor: inputBg }]} onPress={() => setAttachToProject(!attachToProject)}>
+                <Text>{attachToProject ? '✓' : '○'} Attach to project (no schedule)</Text>
+              </TouchableOpacity>
+              {attachToProject ? (
+                <Dropdown label="Project" value={projects.find(p => p.id === selectedProjectId)?.name || 'Choose'} options={projects.map(p => ({ label: p.name, value: p.id }))} onSelect={o => setSelectedProjectId(o.value)} inputBg={inputBg} cardBg={cardBg} />
+              ) : (
+                <>
+                  <Text style={styles.label}>Date</Text>
+                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = new Date(txt); if (!isNaN(d)) setSchedDate(d); }} />
+                  <Text style={styles.label}>Start</Text>
+                  <View style={styles.row}>
+                    <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                  </View>
+                  <Text style={styles.label}>End</Text>
+                  <View style={styles.row}>
+                    <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                  </View>
+                </>
+              )}
+              <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => scheduleTodo(t)}><Text style={styles.buttonText}>{attachToProject ? 'Add to project' : 'Add to calendar'}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setSchedulingTodoId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
             </View>
-          ))}
-        </>
+          )}
+        </View>
+      ))}
+
+      {!showAdd ? (
+        <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => setShowAdd(true)}>
+          <Text style={styles.buttonText}>+ Add To Do</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={[styles.card, { backgroundColor: cardBg }]}>
+          <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="New to-do" value={newTodo} onChangeText={setNewTodo} />
+          <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => { if (newTodo.trim()) { addTodo(newTodo.trim()); setNewTodo(''); setShowAdd(false); } }}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowAdd(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+        </View>
       )}
     </ScrollView>
   );
 }
 
-function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, cardBg, openBg, inputBg, buttonColor, dayBounds, setDayBounds, projects, todoItems, showModal }) {
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, adjustDuration, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, cardBg, openBg, inputBg, buttonColor, dayBounds, setDayBounds, projects, todoItems, showModal }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
@@ -691,7 +801,11 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
               <Text style={[styles.cardTitle, item.done && styles.doneText]}>{item.name} {item.important ? '★' : ''}</Text>
               <Text style={styles.subtitle}>{item.time} – {item.endTime || item.time}</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => deleteScheduled(item.id)} style={styles.deleteBtn}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <TouchableOpacity onPress={() => adjustDuration(item.id, -15)} style={styles.adjustBtn}><Text style={{ color: '#C97B7B' }}>–15</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => adjustDuration(item.id, 15)} style={styles.adjustBtn}><Text style={{ color: '#C97B7B' }}>+15</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => deleteScheduled(item.id)} style={styles.deleteBtn}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
+            </View>
           </View>
         );
       })}
@@ -1079,7 +1193,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, completeProject,
   );
 }
 
-function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, notes, addNote, updateNote, deleteNote, bgColor, cardBg, buttonColor, inputBg, addScheduled, projects, showModal, scheduled }) {
+function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, notes, addNote, updateNote, deleteNote, bgColor, cardBg, buttonColor, inputBg, addScheduled, projects, showModal, scheduled, addTodoToProject }) {
   const [newTodo, setNewTodo] = useState('');
   const [newNoteTitle, setNewNoteTitle] = useState('');
   const [newNoteBody, setNewNoteBody] = useState('');
@@ -1107,6 +1221,12 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
   };
 
   const scheduleTodo = (todo) => {
+    if (attachToProject && selectedProjectId) {
+      addTodoToProject(todo.name, selectedProjectId);
+      setSchedulingTodoId(null);
+      setAttachToProject(false);
+      return;
+    }
     const time = formatTime(schedHour, schedMinute, schedAmpm);
     const endTime = formatTime(schedEndHour, schedEndMinute, schedEndAmpm);
     const startMin = timeToMinutes(time);
@@ -1118,12 +1238,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
     }
     const overlaps = checkOverlap(startMin, endMin, dateKeyStr);
     const doAdd = () => {
-      const item = { name: todo.name, time, endTime, categoryId: 0, todoId: todo.id, dateKey: dateKeyStr };
-      if (attachToProject && selectedProjectId) {
-        item.projectId = selectedProjectId;
-        item.categoryId = 6;
-      }
-      addScheduled(item);
+      addScheduled({ name: todo.name, time, endTime, categoryId: 0, todoId: todo.id, dateKey: dateKeyStr });
       setSchedulingTodoId(null);
     };
     if (overlaps) {
@@ -1150,28 +1265,31 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
           </View>
           {schedulingTodoId === t.id && (
             <View style={[styles.card, { backgroundColor: cardBg }]}>
-              <Text style={styles.label}>Schedule</Text>
-              <Text style={styles.label}>Date</Text>
-              <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = new Date(txt); if (!isNaN(d)) setSchedDate(d); }} />
-              <Text style={styles.label}>Start</Text>
-              <View style={styles.row}>
-                <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
-                <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
-                <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
-              </View>
-              <Text style={styles.label}>End</Text>
-              <View style={styles.row}>
-                <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
-                <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
-                <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
-              </View>
+              <Text style={styles.label}>Schedule or attach</Text>
               <TouchableOpacity style={[styles.checkBox, { backgroundColor: inputBg }]} onPress={() => setAttachToProject(!attachToProject)}>
-                <Text>{attachToProject ? '✓' : '○'} Attach to project</Text>
+                <Text>{attachToProject ? '✓' : '○'} Attach to project (no schedule)</Text>
               </TouchableOpacity>
-              {attachToProject && (
+              {attachToProject ? (
                 <Dropdown label="Project" value={projects.find(p => p.id === selectedProjectId)?.name || 'Choose'} options={projects.map(p => ({ label: p.name, value: p.id }))} onSelect={o => setSelectedProjectId(o.value)} inputBg={inputBg} cardBg={cardBg} />
+              ) : (
+                <>
+                  <Text style={styles.label}>Date</Text>
+                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = new Date(txt); if (!isNaN(d)) setSchedDate(d); }} />
+                  <Text style={styles.label}>Start</Text>
+                  <View style={styles.row}>
+                    <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                  </View>
+                  <Text style={styles.label}>End</Text>
+                  <View style={styles.row}>
+                    <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                    <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
+                  </View>
+                </>
               )}
-              <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => scheduleTodo(t)}><Text style={styles.buttonText}>Add to calendar</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => scheduleTodo(t)}><Text style={styles.buttonText}>{attachToProject ? 'Add to project' : 'Add to calendar'}</Text></TouchableOpacity>
               <TouchableOpacity onPress={() => setSchedulingTodoId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
             </View>
           )}
@@ -1399,6 +1517,7 @@ const styles = StyleSheet.create({
   check: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   checkBox: { flex: 1, padding: 10, borderRadius: 8, marginVertical: 4, marginHorizontal: 2, alignItems: 'center' },
   deleteBtn: { padding: 8 },
+  adjustBtn: { paddingHorizontal: 6, paddingVertical: 4 },
   doneText: { textDecorationLine: 'line-through', color: '#6B5E58' },
   button: { padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 12 },
   buttonText: { color: 'white', fontWeight: '600' },
