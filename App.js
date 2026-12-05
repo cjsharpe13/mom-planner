@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
@@ -19,34 +19,8 @@ const STARTER_ITEMS = [
 
 const DAY_START = 6 * 60;
 const DAY_END = 22 * 60;
-
-const US_HOLIDAYS = {
-  '2026-01-01': "New Year's Day",
-  '2026-01-19': "Martin Luther King Jr. Day",
-  '2026-02-16': "Presidents' Day",
-  '2026-05-25': "Memorial Day",
-  '2026-06-19': "Juneteenth",
-  '2026-07-03': "Independence Day (observed)",
-  '2026-09-07': "Labor Day",
-  '2026-10-12': "Columbus Day",
-  '2026-11-11': "Veterans Day",
-  '2026-11-26': "Thanksgiving",
-  '2026-12-25': "Christmas",
-  '2027-01-01': "New Year's Day",
-  '2027-01-18': "Martin Luther King Jr. Day",
-  '2027-02-15': "Presidents' Day",
-  '2027-05-31': "Memorial Day",
-  '2027-06-18': "Juneteenth (observed)",
-  '2027-07-05': "Independence Day (observed)",
-  '2027-09-06': "Labor Day",
-  '2027-10-11': "Columbus Day",
-  '2027-11-11': "Veterans Day",
-  '2027-11-25': "Thanksgiving",
-  '2027-12-24': "Christmas (observed)",
-  '2027-12-31': "New Year's Day 2028 (observed)",
-};
-
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const RECUR_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'annually'];
 
 function dateKey(d) {
   const y = d.getFullYear();
@@ -60,6 +34,62 @@ function addDays(d, n) {
   r.setDate(r.getDate() + n);
   return r;
 }
+
+// Simple Easter calculation (Anonymous Gregorian algorithm)
+function easterDate(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+function buildHolidays() {
+  const h = {
+    '2026-01-01': "New Year's Day",
+    '2026-01-19': "Martin Luther King Jr. Day",
+    '2026-02-16': "Presidents' Day",
+    '2026-05-25': "Memorial Day",
+    '2026-06-19': "Juneteenth",
+    '2026-07-03': "Independence Day (observed)",
+    '2026-09-07': "Labor Day",
+    '2026-10-12': "Columbus Day",
+    '2026-11-11': "Veterans Day",
+    '2026-11-26': "Thanksgiving",
+    '2026-12-25': "Christmas",
+    '2027-01-01': "New Year's Day",
+    '2027-01-18': "Martin Luther King Jr. Day",
+    '2027-02-15': "Presidents' Day",
+    '2027-05-31': "Memorial Day",
+    '2027-06-18': "Juneteenth (observed)",
+    '2027-07-05': "Independence Day (observed)",
+    '2027-09-06': "Labor Day",
+    '2027-10-11': "Columbus Day",
+    '2027-11-11': "Veterans Day",
+    '2027-11-25': "Thanksgiving",
+    '2027-12-24': "Christmas (observed)",
+    '2027-12-31': "New Year's Day 2028 (observed)",
+  };
+  [2026, 2027, 2028].forEach(y => {
+    const easter = easterDate(y);
+    const goodFriday = addDays(easter, -2);
+    h[dateKey(easter)] = 'Easter';
+    h[dateKey(goodFriday)] = 'Good Friday';
+  });
+  return h;
+}
+
+const US_HOLIDAYS = buildHolidays();
 
 export default function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -90,6 +120,8 @@ export default function App() {
   const deleteSaved = (id) => setSavedItems(savedItems.filter(s => s.id !== id));
 
   const addRecurring = (item) => setRecurring([...recurring, { ...item, id: Date.now() }]);
+  const updateRecurring = (id, updates) => setRecurring(recurring.map(r => r.id === id ? { ...r, ...updates } : r));
+  const deleteRecurring = (id) => setRecurring(recurring.filter(r => r.id !== id));
 
   const dayScheduled = scheduled.filter(s => s.dateKey === viewKey);
   const homeScheduled = scheduled.filter(s => s.dateKey === todayKey && !s.done);
@@ -117,6 +149,7 @@ export default function App() {
             savedItems={savedItems}
             holidays={US_HOLIDAYS}
             recurring={recurring}
+            addRecurring={addRecurring}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Calendar">{() => (
@@ -135,7 +168,10 @@ export default function App() {
             addSaved={addSaved}
             updateSaved={updateSaved}
             deleteSaved={deleteSaved}
+            recurring={recurring}
             addRecurring={addRecurring}
+            updateRecurring={updateRecurring}
+            deleteRecurring={deleteRecurring}
           />
         )}</Tab.Screen>
       </Tab.Navigator>
@@ -162,6 +198,32 @@ function minutesToTime(mins) {
   return `${h12}:${m.toString().padStart(2,'0')} ${ampm}`;
 }
 
+function Dropdown({ label, value, options, onSelect }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <TouchableOpacity style={styles.dropdown} onPress={() => setOpen(true)}>
+        <Text>{value}</Text>
+        <Text>▼</Text>
+      </TouchableOpacity>
+      <Modal visible={open} transparent animationType="fade">
+        <TouchableOpacity style={styles.modalOverlay} onPress={() => setOpen(false)}>
+          <View style={styles.modalContent}>
+            <ScrollView style={{ maxHeight: 300 }}>
+              {options.map(opt => (
+                <TouchableOpacity key={String(opt)} style={styles.modalItem} onPress={() => { onSelect(opt); setOpen(false); }}>
+                  <Text>{opt}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
 function HomeScreen({ scheduled }) {
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = new Date();
@@ -181,33 +243,53 @@ function HomeScreen({ scheduled }) {
   );
 }
 
-function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring }) {
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [time, setTime] = useState('9:00 AM');
   const [duration, setDuration] = useState('30');
+  const [recur, setRecur] = useState('none');
 
   const key = dateKey(currentDate);
   const holiday = holidays[key];
-  const birthdays = recurring.filter(r => r.month === currentDate.getMonth() + 1 && r.day === currentDate.getDate());
+  const dayRecurring = recurring.filter(r => {
+    if (r.freq === 'annually') return r.month === currentDate.getMonth() + 1 && r.day === currentDate.getDate();
+    if (r.freq === 'monthly') return r.day === currentDate.getDate();
+    if (r.freq === 'weekly') return r.weekday === currentDate.getDay();
+    if (r.freq === 'daily') return true;
+    return false;
+  });
+
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
 
   const openEdit = (item) => {
-    setEditingId(item.id); setName(item.name); setTime(item.time); setDuration(String(item.duration)); setShowAdd(true);
+    setEditingId(item.id); setName(item.name); setTime(item.time); setDuration(String(item.duration)); setRecur('none'); setShowAdd(true);
   };
 
   const saveItem = () => {
     if (!name.trim()) return;
     const item = { name: name.trim(), time, duration: parseInt(duration) || 30, type: 'chore' };
-    if (editingId) updateScheduled(editingId, item); else addScheduled(item);
+    if (editingId) updateScheduled(editingId, item);
+    else addScheduled(item);
+    if (recur !== 'none' && !editingId) {
+      addRecurring({
+        name: name.trim(),
+        freq: recur,
+        month: currentDate.getMonth() + 1,
+        day: currentDate.getDate(),
+        weekday: currentDate.getDay(),
+        time,
+        duration: parseInt(duration) || 30
+      });
+    }
     resetForm();
   };
 
-  const resetForm = () => { setName(''); setTime('9:00 AM'); setDuration('30'); setEditingId(null); setShowAdd(false); };
+  const resetForm = () => { setName(''); setTime('9:00 AM'); setDuration('30'); setRecur('none'); setEditingId(null); setShowAdd(false); };
 
   const scheduleFromSaved = (item) => {
-    setName(item.name); setDuration(String(item.duration)); setTime('9:00 AM'); setEditingId(null); setShowAdd(true);
+    setName(item.name); setDuration(String(item.duration)); setTime('9:00 AM'); setEditingId(null); setRecur('none'); setShowAdd(true);
   };
 
   const dayBlocks = [];
@@ -230,7 +312,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       <TouchableOpacity style={styles.todayBtn} onPress={goToday}><Text style={styles.todayText}>Today</Text></TouchableOpacity>
 
       {holiday && <View style={styles.holidayBanner}><Text style={styles.holidayText}>🎉 {holiday}</Text></View>}
-      {birthdays.map(b => <View key={b.id} style={styles.holidayBanner}><Text style={styles.holidayText}>🎂 {b.name}</Text></View>)}
+      {dayRecurring.map(r => <View key={r.id} style={styles.holidayBanner}><Text style={styles.holidayText}>↻ {r.name}</Text></View>)}
 
       {dayBlocks.map((block, i) => {
         if (block.type === 'open') {
@@ -273,6 +355,9 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
           <TextInput style={styles.input} placeholder="e.g. 9:00 AM" value={time} onChangeText={setTime} />
           <Text style={styles.label}>Duration (minutes)</Text>
           <TextInput style={styles.input} placeholder="30" value={duration} onChangeText={setDuration} keyboardType="numeric" />
+          {!editingId && (
+            <Dropdown label="Make recurring?" value={recur} options={RECUR_OPTIONS} onSelect={setRecur} />
+          )}
           <TouchableOpacity style={styles.button} onPress={saveItem}><Text style={styles.buttonText}>{editingId ? 'Update' : 'Add to day'}</Text></TouchableOpacity>
           <TouchableOpacity onPress={resetForm}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
         </View>
@@ -298,7 +383,11 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
 
   const hasItems = (day) => {
     const k = dateKey(new Date(year, month, day));
-    return scheduled.some(s => s.dateKey === k) || holidays[k] || recurring.some(r => r.month === month + 1 && r.day === day);
+    return scheduled.some(s => s.dateKey === k) || holidays[k] || recurring.some(r => {
+      if (r.freq === 'annually') return r.month === month + 1 && r.day === day;
+      if (r.freq === 'monthly') return r.day === day;
+      return false;
+    });
   };
 
   const isSelected = (day) => day && currentDate.getFullYear() === year && currentDate.getMonth() === month && currentDate.getDate() === day;
@@ -331,14 +420,7 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
         <View style={styles.card}>
           <Text style={styles.label}>Year</Text>
           <TextInput style={styles.input} value={jumpYear} onChangeText={setJumpYear} keyboardType="numeric" />
-          <Text style={styles.label}>Month</Text>
-          <ScrollView horizontal style={{ marginBottom: 8 }}>
-            {MONTHS.map((m, i) => (
-              <TouchableOpacity key={m} style={[styles.quickChip, jumpMonth === i && styles.selectedChip]} onPress={() => setJumpMonth(i)}>
-                <Text style={styles.chipText}>{m}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <Dropdown label="Month" value={MONTHS[jumpMonth]} options={MONTHS} onSelect={(m) => setJumpMonth(MONTHS.indexOf(m))} />
           <TouchableOpacity style={styles.button} onPress={jumpTo}><Text style={styles.buttonText}>Go</Text></TouchableOpacity>
         </View>
       )}
@@ -380,35 +462,48 @@ function ProjectsScreen({ projects, setProjects }) {
   );
 }
 
-function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurring }) {
+function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring, addRecurring, updateRecurring, deleteRecurring }) {
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [duration, setDuration] = useState('30');
-  const [type, setType] = useState('chore');
-  const [showBirthday, setShowBirthday] = useState(false);
-  const [bName, setBName] = useState('');
-  const [bMonth, setBMonth] = useState(0);
-  const [bDay, setBDay] = useState(1);
+  const [showRecurForm, setShowRecurForm] = useState(false);
+  const [rName, setRName] = useState('');
+  const [rFreq, setRFreq] = useState('annually');
+  const [rMonth, setRMonth] = useState(0);
+  const [rDay, setRDay] = useState(1);
+  const [editingRecurId, setEditingRecurId] = useState(null);
+
+  const daysInSelectedMonth = new Date(2026, rMonth + 1, 0).getDate();
+  const dayOptions = Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1);
 
   const openEdit = (item) => {
-    setEditingId(item.id); setName(item.name); setDuration(String(item.duration)); setType(item.type);
+    setEditingId(item.id); setName(item.name); setDuration(String(item.duration));
   };
 
   const save = () => {
     if (!name.trim()) return;
-    const item = { name: name.trim(), duration: parseInt(duration) || 30, type };
+    const item = { name: name.trim(), duration: parseInt(duration) || 30, type: 'chore' };
     if (editingId) updateSaved(editingId, item);
     else addSaved(item);
     setEditingId(null); setName('');
   };
 
-  const saveBirthday = () => {
-    if (!bName.trim()) return;
-    addRecurring({ name: bName.trim(), month: bMonth + 1, day: bDay, type: 'birthday' });
-    setShowBirthday(false); setBName('');
+  const openRecurEdit = (r) => {
+    setEditingRecurId(r.id);
+    setRName(r.name);
+    setRFreq(r.freq || 'annually');
+    setRMonth((r.month || 1) - 1);
+    setRDay(r.day || 1);
+    setShowRecurForm(true);
   };
 
-  const days = Array.from({ length: 31 }, (_, i) => i + 1);
+  const saveRecurring = () => {
+    if (!rName.trim()) return;
+    const item = { name: rName.trim(), freq: rFreq, month: rMonth + 1, day: rDay };
+    if (editingRecurId) updateRecurring(editingRecurId, item);
+    else addRecurring(item);
+    setShowRecurForm(false); setEditingRecurId(null); setRName('');
+  };
 
   return (
     <ScrollView style={styles.container}>
@@ -446,33 +541,36 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurr
         </View>
       )}
 
-      <Text style={styles.section}>Birthdays / Recurring</Text>
-      {!showBirthday ? (
-        <TouchableOpacity style={styles.button} onPress={() => setShowBirthday(true)}>
-          <Text style={styles.buttonText}>+ Add birthday</Text>
+      <Text style={styles.section}>Recurring</Text>
+      {recurring.map(r => (
+        <View key={r.id} style={styles.card}>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => openRecurEdit(r)}>
+            <Text style={styles.cardTitle}>{r.name}</Text>
+            <Text style={styles.subtitle}>{r.freq} · {r.month ? `${MONTHS[r.month-1]} ${r.day}` : ''}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => deleteRecurring(r.id)}><Text style={{ color: '#C97B7B' }}>✕</Text></TouchableOpacity>
+        </View>
+      ))}
+
+      {!showRecurForm ? (
+        <TouchableOpacity style={styles.button} onPress={() => { setEditingRecurId(null); setShowRecurForm(true); }}>
+          <Text style={styles.buttonText}>+ Add recurring</Text>
         </TouchableOpacity>
       ) : (
         <View style={styles.card}>
           <Text style={styles.label}>Name</Text>
-          <TextInput style={styles.input} placeholder="Name" value={bName} onChangeText={setBName} />
-          <Text style={styles.label}>Month</Text>
-          <ScrollView horizontal style={{ marginBottom: 8 }}>
-            {MONTHS.map((m, i) => (
-              <TouchableOpacity key={m} style={[styles.quickChip, bMonth === i && styles.selectedChip]} onPress={() => setBMonth(i)}>
-                <Text style={styles.chipText}>{m}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          <Text style={styles.label}>Day</Text>
-          <ScrollView horizontal style={{ marginBottom: 8 }}>
-            {days.map(d => (
-              <TouchableOpacity key={d} style={[styles.quickChip, bDay === d && styles.selectedChip]} onPress={() => setBDay(d)}>
-                <Text style={styles.chipText}>{d}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          <TouchableOpacity style={styles.button} onPress={saveBirthday}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowBirthday(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+          <TextInput style={styles.input} placeholder="Name" value={rName} onChangeText={setRName} />
+          <Dropdown label="Repeats" value={rFreq} options={RECUR_OPTIONS.filter(o => o !== 'none')} onSelect={setRFreq} />
+          {(rFreq === 'annually' || rFreq === 'monthly') && (
+            <>
+              {rFreq === 'annually' && (
+                <Dropdown label="Month" value={MONTHS[rMonth]} options={MONTHS} onSelect={(m) => setRMonth(MONTHS.indexOf(m))} />
+              )}
+              <Dropdown label="Day" value={String(rDay)} options={dayOptions.map(String)} onSelect={(d) => setRDay(parseInt(d))} />
+            </>
+          )}
+          <TouchableOpacity style={styles.button} onPress={saveRecurring}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowRecurForm(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
         </View>
       )}
     </ScrollView>
@@ -485,7 +583,7 @@ const styles = StyleSheet.create({
   section: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#3A3330' },
   label: { fontSize: 13, color: '#6B5E58', marginBottom: 4, marginTop: 8 },
   subtitle: { color: '#6B5E58', marginBottom: 8 },
-  card: { backgroundColor: '#FFFFFF', padding: 16, borderRadius: 16, marginBottom: 12 },
+  card: { backgroundColor: '#FFFFFF', padding: 16, borderRadius: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center' },
   cardTitle: { fontWeight: '600', fontSize: 16, marginBottom: 4 },
   block: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, marginBottom: 8 },
   openBlock: { backgroundColor: '#F5F0EB', borderRadius: 12, marginBottom: 8, justifyContent: 'center', paddingLeft: 16, borderWidth: 1, borderColor: '#E0D6CE', borderStyle: 'dashed' },
@@ -505,8 +603,11 @@ const styles = StyleSheet.create({
   todayBtn: { alignSelf: 'center', backgroundColor: 'white', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, marginBottom: 12 },
   todayText: { color: '#C97B7B', fontWeight: '600' },
   input: { backgroundColor: '#F5F0EB', padding: 12, borderRadius: 8, marginBottom: 8 },
+  dropdown: { backgroundColor: '#F5F0EB', padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 40 },
+  modalContent: { backgroundColor: 'white', borderRadius: 16, padding: 12 },
+  modalItem: { padding: 14, borderBottomWidth: 1, borderBottomColor: '#F5F0EB' },
   quickChip: { backgroundColor: 'white', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8 },
-  selectedChip: { backgroundColor: '#F4C7C3' },
   chipText: { fontSize: 13, color: '#3A3330' },
   holidayBanner: { backgroundColor: '#EDE8F5', padding: 10, borderRadius: 12, marginBottom: 8 },
   holidayText: { fontWeight: '600', color: '#3A3330' },
