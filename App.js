@@ -46,6 +46,8 @@ const US_HOLIDAYS = {
   '2027-12-31': "New Year's Day 2028 (observed)",
 };
 
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
 function dateKey(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -63,7 +65,7 @@ export default function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [scheduled, setScheduled] = useState([]);
   const [savedItems, setSavedItems] = useState(STARTER_ITEMS);
-  const [recurring, setRecurring] = useState([]); // {id, name, month, day, type}
+  const [recurring, setRecurring] = useState([]);
   const [projects, setProjects] = useState([
     { id: 1, name: 'Spare room', completed: false, segments: [
       { id: 1, name: 'Sort items', done: true },
@@ -76,20 +78,12 @@ export default function App() {
   const viewKey = dateKey(currentDate);
 
   const changeDay = (delta) => setCurrentDate(addDays(currentDate, delta));
+  const goToday = () => setCurrentDate(new Date());
 
-  const addScheduled = (item) => {
-    setScheduled([...scheduled, { ...item, id: Date.now(), dateKey: viewKey, done: false }]);
-  };
-
-  const updateScheduled = (id, updates) => {
-    setScheduled(scheduled.map(s => s.id === id ? { ...s, ...updates } : s));
-  };
-
+  const addScheduled = (item) => setScheduled([...scheduled, { ...item, id: Date.now(), dateKey: viewKey, done: false }]);
+  const updateScheduled = (id, updates) => setScheduled(scheduled.map(s => s.id === id ? { ...s, ...updates } : s));
   const deleteScheduled = (id) => setScheduled(scheduled.filter(s => s.id !== id));
-
-  const toggleDone = (id) => {
-    setScheduled(scheduled.map(s => s.id === id ? { ...s, done: !s.done } : s));
-  };
+  const toggleDone = (id) => setScheduled(scheduled.map(s => s.id === id ? { ...s, done: !s.done } : s));
 
   const addSaved = (item) => setSavedItems([...savedItems, { ...item, id: Date.now() }]);
   const updateSaved = (id, updates) => setSavedItems(savedItems.map(s => s.id === id ? { ...s, ...updates } : s));
@@ -103,42 +97,47 @@ export default function App() {
   return (
     <NavigationContainer>
       <StatusBar style="dark" />
-      <Tab.Navigator
-        screenOptions={{
-          tabBarActiveTintColor: '#C97B7B',
-          tabBarInactiveTintColor: '#6B5E58',
-          headerStyle: { backgroundColor: '#FDF8F3' },
-          headerTitleStyle: { color: '#3A3330' }
-        }}
-      >
-        <Tab.Screen name="Home">
-          {() => <HomeScreen scheduled={homeScheduled} />}
-        </Tab.Screen>
-        <Tab.Screen name="Day">
-          {() => (
-            <DayScreen
-              currentDate={currentDate}
-              changeDay={changeDay}
-              scheduled={dayScheduled}
-              addScheduled={addScheduled}
-              updateScheduled={updateScheduled}
-              deleteScheduled={deleteScheduled}
-              toggleDone={toggleDone}
-              savedItems={savedItems}
-              holidays={US_HOLIDAYS}
-              recurring={recurring}
-            />
-          )}
-        </Tab.Screen>
-        <Tab.Screen name="Calendar">
-          {() => <CalendarScreen currentDate={currentDate} setCurrentDate={setCurrentDate} scheduled={scheduled} holidays={US_HOLIDAYS} recurring={recurring} />}
-        </Tab.Screen>
-        <Tab.Screen name="Projects">
-          {() => <ProjectsScreen projects={projects} setProjects={setProjects} />}
-        </Tab.Screen>
-        <Tab.Screen name="Saved">
-          {() => <SavedScreen savedItems={savedItems} addSaved={addSaved} updateSaved={updateSaved} deleteSaved={deleteSaved} addRecurring={addRecurring} />}
-        </Tab.Screen>
+      <Tab.Navigator screenOptions={{
+        tabBarActiveTintColor: '#C97B7B',
+        tabBarInactiveTintColor: '#6B5E58',
+        headerStyle: { backgroundColor: '#FDF8F3' },
+        headerTitleStyle: { color: '#3A3330' }
+      }}>
+        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} />}</Tab.Screen>
+        <Tab.Screen name="Day">{() => (
+          <DayScreen
+            currentDate={currentDate}
+            changeDay={changeDay}
+            goToday={goToday}
+            scheduled={dayScheduled}
+            addScheduled={addScheduled}
+            updateScheduled={updateScheduled}
+            deleteScheduled={deleteScheduled}
+            toggleDone={toggleDone}
+            savedItems={savedItems}
+            holidays={US_HOLIDAYS}
+            recurring={recurring}
+          />
+        )}</Tab.Screen>
+        <Tab.Screen name="Calendar">{() => (
+          <CalendarScreen
+            currentDate={currentDate}
+            setCurrentDate={setCurrentDate}
+            scheduled={scheduled}
+            holidays={US_HOLIDAYS}
+            recurring={recurring}
+          />
+        )}</Tab.Screen>
+        <Tab.Screen name="Projects">{() => <ProjectsScreen projects={projects} setProjects={setProjects} />}</Tab.Screen>
+        <Tab.Screen name="Saved">{() => (
+          <SavedScreen
+            savedItems={savedItems}
+            addSaved={addSaved}
+            updateSaved={updateSaved}
+            deleteSaved={deleteSaved}
+            addRecurring={addRecurring}
+          />
+        )}</Tab.Screen>
       </Tab.Navigator>
     </NavigationContainer>
   );
@@ -182,7 +181,7 @@ function HomeScreen({ scheduled }) {
   );
 }
 
-function DayScreen({ currentDate, changeDay, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring }) {
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
@@ -192,28 +191,20 @@ function DayScreen({ currentDate, changeDay, scheduled, addScheduled, updateSche
   const key = dateKey(currentDate);
   const holiday = holidays[key];
   const birthdays = recurring.filter(r => r.month === currentDate.getMonth() + 1 && r.day === currentDate.getDate());
-
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
 
   const openEdit = (item) => {
-    setEditingId(item.id);
-    setName(item.name);
-    setTime(item.time);
-    setDuration(String(item.duration));
-    setShowAdd(true);
+    setEditingId(item.id); setName(item.name); setTime(item.time); setDuration(String(item.duration)); setShowAdd(true);
   };
 
   const saveItem = () => {
     if (!name.trim()) return;
     const item = { name: name.trim(), time, duration: parseInt(duration) || 30, type: 'chore' };
-    if (editingId) updateScheduled(editingId, item);
-    else addScheduled(item);
+    if (editingId) updateScheduled(editingId, item); else addScheduled(item);
     resetForm();
   };
 
-  const resetForm = () => {
-    setName(''); setTime('9:00 AM'); setDuration('30'); setEditingId(null); setShowAdd(false);
-  };
+  const resetForm = () => { setName(''); setTime('9:00 AM'); setDuration('30'); setEditingId(null); setShowAdd(false); };
 
   const scheduleFromSaved = (item) => {
     setName(item.name); setDuration(String(item.duration)); setTime('9:00 AM'); setEditingId(null); setShowAdd(true);
@@ -233,9 +224,10 @@ function DayScreen({ currentDate, changeDay, scheduled, addScheduled, updateSche
     <ScrollView style={styles.container}>
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => changeDay(-1)} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
-        <Text style={styles.title}>{currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</Text>
+        <Text style={styles.title}>{currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
         <TouchableOpacity onPress={() => changeDay(1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
+      <TouchableOpacity style={styles.todayBtn} onPress={goToday}><Text style={styles.todayText}>Today</Text></TouchableOpacity>
 
       {holiday && <View style={styles.holidayBanner}><Text style={styles.holidayText}>🎉 {holiday}</Text></View>}
       {birthdays.map(b => <View key={b.id} style={styles.holidayBanner}><Text style={styles.holidayText}>🎂 {b.name}</Text></View>)}
@@ -275,9 +267,12 @@ function DayScreen({ currentDate, changeDay, scheduled, addScheduled, updateSche
       ) : (
         <View style={styles.card}>
           <Text style={styles.section}>{editingId ? 'Edit item' : 'New item'}</Text>
+          <Text style={styles.label}>Name</Text>
           <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
-          <TextInput style={styles.input} placeholder="Time (e.g. 9:00 AM)" value={time} onChangeText={setTime} />
-          <TextInput style={styles.input} placeholder="Duration (min)" value={duration} onChangeText={setDuration} keyboardType="numeric" />
+          <Text style={styles.label}>Time</Text>
+          <TextInput style={styles.input} placeholder="e.g. 9:00 AM" value={time} onChangeText={setTime} />
+          <Text style={styles.label}>Duration (minutes)</Text>
+          <TextInput style={styles.input} placeholder="30" value={duration} onChangeText={setDuration} keyboardType="numeric" />
           <TouchableOpacity style={styles.button} onPress={saveItem}><Text style={styles.buttonText}>{editingId ? 'Update' : 'Add to day'}</Text></TouchableOpacity>
           <TouchableOpacity onPress={resetForm}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
         </View>
@@ -288,6 +283,9 @@ function DayScreen({ currentDate, changeDay, scheduled, addScheduled, updateSche
 
 function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recurring }) {
   const [viewMonth, setViewMonth] = useState(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1));
+  const [showJump, setShowJump] = useState(false);
+  const [jumpYear, setJumpYear] = useState(String(currentDate.getFullYear()));
+  const [jumpMonth, setJumpMonth] = useState(currentDate.getMonth());
 
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
@@ -303,23 +301,62 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
     return scheduled.some(s => s.dateKey === k) || holidays[k] || recurring.some(r => r.month === month + 1 && r.day === day);
   };
 
+  const isSelected = (day) => day && currentDate.getFullYear() === year && currentDate.getMonth() === month && currentDate.getDate() === day;
+  const isToday = (day) => {
+    const t = new Date();
+    return day && t.getFullYear() === year && t.getMonth() === month && t.getDate() === day;
+  };
+
+  const jumpTo = () => {
+    const y = parseInt(jumpYear) || year;
+    setViewMonth(new Date(y, jumpMonth, 1));
+    setShowJump(false);
+  };
+
   return (
     <ScrollView style={styles.container}>
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => setViewMonth(new Date(year, month - 1, 1))} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
-        <Text style={styles.title}>{viewMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
+        <TouchableOpacity onPress={() => setShowJump(!showJump)}>
+          <Text style={styles.title}>{viewMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => setViewMonth(new Date(year, month + 1, 1))} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
+
+      <TouchableOpacity style={styles.todayBtn} onPress={() => { const t = new Date(); setViewMonth(new Date(t.getFullYear(), t.getMonth(), 1)); setCurrentDate(t); }}>
+        <Text style={styles.todayText}>Today</Text>
+      </TouchableOpacity>
+
+      {showJump && (
+        <View style={styles.card}>
+          <Text style={styles.label}>Year</Text>
+          <TextInput style={styles.input} value={jumpYear} onChangeText={setJumpYear} keyboardType="numeric" />
+          <Text style={styles.label}>Month</Text>
+          <ScrollView horizontal style={{ marginBottom: 8 }}>
+            {MONTHS.map((m, i) => (
+              <TouchableOpacity key={m} style={[styles.quickChip, jumpMonth === i && styles.selectedChip]} onPress={() => setJumpMonth(i)}>
+                <Text style={styles.chipText}>{m}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <TouchableOpacity style={styles.button} onPress={jumpTo}><Text style={styles.buttonText}>Go</Text></TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.calendarGrid}>
         {['S','M','T','W','T','F','S'].map(d => <Text key={d} style={styles.calHeader}>{d}</Text>)}
         {cells.map((day, i) => (
-          <TouchableOpacity key={i} style={styles.calCell} onPress={() => day && setCurrentDate(new Date(year, month, day))}>
-            <Text style={styles.calDay}>{day || ''}</Text>
+          <TouchableOpacity
+            key={i}
+            style={[styles.calCell, isSelected(day) && styles.selectedDay, isToday(day) && !isSelected(day) && styles.todayDay]}
+            onPress={() => day && setCurrentDate(new Date(year, month, day))}
+          >
+            <Text style={[styles.calDay, isSelected(day) && styles.selectedDayText]}>{day || ''}</Text>
             {day && hasItems(day) && <View style={styles.dot} />}
           </TouchableOpacity>
         ))}
       </View>
-      <Text style={styles.subtitle}>Tap a day to open it in the Day tab.</Text>
+      <Text style={styles.subtitle}>Tap a day to open it. Tap the month name to jump.</Text>
     </ScrollView>
   );
 }
@@ -344,18 +381,17 @@ function ProjectsScreen({ projects, setProjects }) {
 }
 
 function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurring }) {
-  const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [duration, setDuration] = useState('30');
   const [type, setType] = useState('chore');
   const [showBirthday, setShowBirthday] = useState(false);
   const [bName, setBName] = useState('');
-  const [bMonth, setBMonth] = useState('1');
-  const [bDay, setBDay] = useState('1');
+  const [bMonth, setBMonth] = useState(0);
+  const [bDay, setBDay] = useState(1);
 
   const openEdit = (item) => {
-    setEditingId(item.id); setName(item.name); setDuration(String(item.duration)); setType(item.type); setShowForm(true);
+    setEditingId(item.id); setName(item.name); setDuration(String(item.duration)); setType(item.type);
   };
 
   const save = () => {
@@ -363,37 +399,50 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurr
     const item = { name: name.trim(), duration: parseInt(duration) || 30, type };
     if (editingId) updateSaved(editingId, item);
     else addSaved(item);
-    setShowForm(false); setEditingId(null); setName('');
+    setEditingId(null); setName('');
   };
 
   const saveBirthday = () => {
     if (!bName.trim()) return;
-    addRecurring({ name: bName.trim(), month: parseInt(bMonth), day: parseInt(bDay), type: 'birthday' });
+    addRecurring({ name: bName.trim(), month: bMonth + 1, day: bDay, type: 'birthday' });
     setShowBirthday(false); setBName('');
   };
+
+  const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
   return (
     <ScrollView style={styles.container}>
       <Text style={styles.title}>Saved</Text>
       {savedItems.map(item => (
-        <View key={item.id} style={styles.card}>
-          <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
-            <Text style={styles.cardTitle}>{item.name}</Text>
-            <Text style={styles.subtitle}>{item.duration} min · {item.type}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => deleteSaved(item.id)}><Text style={{ color: '#C97B7B' }}>✕</Text></TouchableOpacity>
+        <View key={item.id}>
+          <View style={styles.card}>
+            <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
+              <Text style={styles.cardTitle}>{item.name}</Text>
+              <Text style={styles.subtitle}>{item.duration} min · {item.type}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => deleteSaved(item.id)}><Text style={{ color: '#C97B7B' }}>✕</Text></TouchableOpacity>
+          </View>
+          {editingId === item.id && (
+            <View style={styles.card}>
+              <Text style={styles.label}>Name</Text>
+              <TextInput style={styles.input} value={name} onChangeText={setName} />
+              <Text style={styles.label}>Duration (minutes)</Text>
+              <TextInput style={styles.input} value={duration} onChangeText={setDuration} keyboardType="numeric" />
+              <TouchableOpacity style={styles.button} onPress={save}><Text style={styles.buttonText}>Update</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setEditingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+            </View>
+          )}
         </View>
       ))}
-      {!showForm ? (
-        <TouchableOpacity style={styles.button} onPress={() => { setEditingId(null); setName(''); setShowForm(true); }}>
-          <Text style={styles.buttonText}>+ New saved item</Text>
-        </TouchableOpacity>
-      ) : (
+
+      {editingId === null && (
         <View style={styles.card}>
+          <Text style={styles.section}>New saved item</Text>
+          <Text style={styles.label}>Name</Text>
           <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
-          <TextInput style={styles.input} placeholder="Duration" value={duration} onChangeText={setDuration} keyboardType="numeric" />
-          <TouchableOpacity style={styles.button} onPress={save}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowForm(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+          <Text style={styles.label}>Duration (minutes)</Text>
+          <TextInput style={styles.input} placeholder="30" value={duration} onChangeText={setDuration} keyboardType="numeric" />
+          <TouchableOpacity style={styles.button} onPress={save}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
         </View>
       )}
 
@@ -404,9 +453,24 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurr
         </TouchableOpacity>
       ) : (
         <View style={styles.card}>
+          <Text style={styles.label}>Name</Text>
           <TextInput style={styles.input} placeholder="Name" value={bName} onChangeText={setBName} />
-          <TextInput style={styles.input} placeholder="Month (1-12)" value={bMonth} onChangeText={setBMonth} keyboardType="numeric" />
-          <TextInput style={styles.input} placeholder="Day (1-31)" value={bDay} onChangeText={setBDay} keyboardType="numeric" />
+          <Text style={styles.label}>Month</Text>
+          <ScrollView horizontal style={{ marginBottom: 8 }}>
+            {MONTHS.map((m, i) => (
+              <TouchableOpacity key={m} style={[styles.quickChip, bMonth === i && styles.selectedChip]} onPress={() => setBMonth(i)}>
+                <Text style={styles.chipText}>{m}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <Text style={styles.label}>Day</Text>
+          <ScrollView horizontal style={{ marginBottom: 8 }}>
+            {days.map(d => (
+              <TouchableOpacity key={d} style={[styles.quickChip, bDay === d && styles.selectedChip]} onPress={() => setBDay(d)}>
+                <Text style={styles.chipText}>{d}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
           <TouchableOpacity style={styles.button} onPress={saveBirthday}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowBirthday(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
         </View>
@@ -417,10 +481,11 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, addRecurr
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FDF8F3', padding: 20 },
-  title: { fontSize: 28, fontWeight: '600', color: '#3A3330' },
+  title: { fontSize: 24, fontWeight: '600', color: '#3A3330' },
   section: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#3A3330' },
+  label: { fontSize: 13, color: '#6B5E58', marginBottom: 4, marginTop: 8 },
   subtitle: { color: '#6B5E58', marginBottom: 8 },
-  card: { backgroundColor: '#FFFFFF', padding: 16, borderRadius: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center' },
+  card: { backgroundColor: '#FFFFFF', padding: 16, borderRadius: 16, marginBottom: 12 },
   cardTitle: { fontWeight: '600', fontSize: 16, marginBottom: 4 },
   block: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, marginBottom: 8 },
   openBlock: { backgroundColor: '#F5F0EB', borderRadius: 12, marginBottom: 8, justifyContent: 'center', paddingLeft: 16, borderWidth: 1, borderColor: '#E0D6CE', borderStyle: 'dashed' },
@@ -434,17 +499,23 @@ const styles = StyleSheet.create({
   doneText: { textDecorationLine: 'line-through', color: '#6B5E58' },
   button: { backgroundColor: '#F4C7C3', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 8 },
   buttonText: { color: 'white', fontWeight: '600' },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   navBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' },
   navBtnText: { fontSize: 24, color: '#3A3330' },
+  todayBtn: { alignSelf: 'center', backgroundColor: 'white', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, marginBottom: 12 },
+  todayText: { color: '#C97B7B', fontWeight: '600' },
   input: { backgroundColor: '#F5F0EB', padding: 12, borderRadius: 8, marginBottom: 8 },
   quickChip: { backgroundColor: 'white', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8 },
+  selectedChip: { backgroundColor: '#F4C7C3' },
   chipText: { fontSize: 13, color: '#3A3330' },
   holidayBanner: { backgroundColor: '#EDE8F5', padding: 10, borderRadius: 12, marginBottom: 8 },
   holidayText: { fontWeight: '600', color: '#3A3330' },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calHeader: { width: '14.28%', textAlign: 'center', fontWeight: '600', marginBottom: 8 },
   calCell: { width: '14.28%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  selectedDay: { backgroundColor: '#F4C7C3', borderRadius: 20 },
+  selectedDayText: { color: 'white', fontWeight: '600' },
+  todayDay: { borderWidth: 2, borderColor: '#C97B7B', borderRadius: 20 },
   calDay: { fontSize: 14 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#C97B7B', marginTop: 2 }
 });
