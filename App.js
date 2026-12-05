@@ -21,21 +21,20 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const STARTER_ITEMS = [
-  { id: 1, name: 'Laundry', hours: 1, minutes: 0, categoryId: 1 },
-  { id: 2, name: 'Tidy kitchen', hours: 0, minutes: 30, categoryId: 1 },
-  { id: 3, name: 'Prayer', hours: 0, minutes: 15, categoryId: 5 },
-  { id: 4, name: 'Bible study', hours: 0, minutes: 30, categoryId: 5 },
-  { id: 5, name: 'Grocery shopping', hours: 1, minutes: 0, categoryId: 3 },
-  { id: 6, name: 'Work shift', hours: 4, minutes: 0, categoryId: 4 },
-  { id: 7, name: 'Meal prep', hours: 0, minutes: 45, categoryId: 1 },
-  { id: 8, name: 'Family time', hours: 1, minutes: 0, categoryId: 2 },
+  { id: 1, name: 'Laundry', categoryId: 1 },
+  { id: 2, name: 'Tidy kitchen', categoryId: 1 },
+  { id: 3, name: 'Prayer', categoryId: 5 },
+  { id: 4, name: 'Bible study', categoryId: 5 },
+  { id: 5, name: 'Grocery shopping', categoryId: 3 },
+  { id: 6, name: 'Work shift', categoryId: 4 },
+  { id: 7, name: 'Meal prep', categoryId: 1 },
+  { id: 8, name: 'Family time', categoryId: 2 },
 ];
 
-const DAY_START = 6 * 60;
-const DAY_END = 22 * 60;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const RECUR_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'annually'];
-const HOURS = Array.from({ length: 13 }, (_, i) => i);
+const QUICK_DURATIONS = [15, 30, 45, 60, 90, 120];
+const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
 const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 const AMPM = ['AM', 'PM'];
 
@@ -90,18 +89,32 @@ const US_HOLIDAYS = buildHolidays();
 function parseTime(timeStr) {
   const match = timeStr.match(/(\d+):?(\d*)\s*(AM|PM)/i);
   if (!match) return { hour: 9, minute: 0, ampm: 'AM' };
-  let h = parseInt(match[1]);
-  const m = parseInt(match[2] || 0);
-  const ampm = match[3].toUpperCase();
-  return { hour: h, minute: m, ampm };
+  return { hour: parseInt(match[1]), minute: parseInt(match[2] || 0), ampm: match[3].toUpperCase() };
 }
 
 function formatTime(hour, minute, ampm) {
   return `${hour}:${minute.toString().padStart(2,'0')} ${ampm}`;
 }
 
-function durationToMinutes(hours, minutes) {
-  return (parseInt(hours) || 0) * 60 + (parseInt(minutes) || 0);
+function timeToMinutes(timeStr) {
+  const { hour, minute, ampm } = parseTime(timeStr);
+  let h = hour;
+  if (ampm === 'PM' && h !== 12) h += 12;
+  if (ampm === 'AM' && h === 12) h = 0;
+  return h * 60 + minute;
+}
+
+function minutesToTime(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  return `${h12}:${m.toString().padStart(2,'0')} ${ampm}`;
+}
+
+function addMinutesToTime(timeStr, mins) {
+  const total = timeToMinutes(timeStr) + mins;
+  return minutesToTime(total);
 }
 
 export default function App() {
@@ -111,8 +124,11 @@ export default function App() {
   const [recurring, setRecurring] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [bgColor, setBgColor] = useState('#FDF8F3');
+  const [defaultDayStart, setDefaultDayStart] = useState('6:00 AM');
+  const [defaultDayEnd, setDefaultDayEnd] = useState('10:00 PM');
+  const [dayHours, setDayHours] = useState({});
   const [projects, setProjects] = useState([
-    { id: 1, name: 'Spare room', completed: false, segments: [
+    { id: 1, name: 'Spare room', target: '', segments: [
       { id: 1, name: 'Sort items', done: true },
       { id: 2, name: 'Pack donations', done: false },
       { id: 3, name: 'Deep clean', done: false }
@@ -124,6 +140,18 @@ export default function App() {
 
   const changeDay = (delta) => setCurrentDate(addDays(currentDate, delta));
   const goToday = () => setCurrentDate(new Date());
+
+  const getDayBounds = (key) => {
+    const override = dayHours[key];
+    return {
+      start: override?.start || defaultDayStart,
+      end: override?.end || defaultDayEnd
+    };
+  };
+
+  const setDayBounds = (key, start, end) => {
+    setDayHours({ ...dayHours, [key]: { start, end } });
+  };
 
   const addScheduled = (item) => setScheduled([...scheduled, { ...item, id: Date.now(), dateKey: viewKey, done: false }]);
   const updateScheduled = (id, updates) => setScheduled(scheduled.map(s => s.id === id ? { ...s, ...updates } : s));
@@ -140,6 +168,8 @@ export default function App() {
 
   const updateCategory = (id, updates) => setCategories(categories.map(c => c.id === id ? { ...c, ...updates } : c));
 
+  const updateProject = (id, updates) => setProjects(projects.map(p => p.id === id ? { ...p, ...updates } : p));
+
   const dayScheduled = scheduled.filter(s => s.dateKey === viewKey);
   const homeScheduled = scheduled.filter(s => s.dateKey === todayKey && !s.done);
 
@@ -154,7 +184,7 @@ export default function App() {
         headerStyle: { backgroundColor: bgColor },
         headerTitleStyle: { color: '#3A3330' }
       }}>
-        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} />}</Tab.Screen>
+        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} getDayBounds={getDayBounds} todayKey={todayKey} />}</Tab.Screen>
         <Tab.Screen name="Day">{() => (
           <DayScreen
             currentDate={currentDate}
@@ -172,6 +202,9 @@ export default function App() {
             categories={categories}
             getCategory={getCategory}
             bgColor={bgColor}
+            dayBounds={getDayBounds(viewKey)}
+            setDayBounds={(start, end) => setDayBounds(viewKey, start, end)}
+            projects={projects}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Calendar">{() => (
@@ -184,7 +217,9 @@ export default function App() {
             bgColor={bgColor}
           />
         )}</Tab.Screen>
-        <Tab.Screen name="Projects">{() => <ProjectsScreen projects={projects} setProjects={setProjects} bgColor={bgColor} />}</Tab.Screen>
+        <Tab.Screen name="Projects">{() => (
+          <ProjectsScreen projects={projects} setProjects={setProjects} updateProject={updateProject} bgColor={bgColor} addScheduled={addScheduled} currentDate={currentDate} />
+        )}</Tab.Screen>
         <Tab.Screen name="Saved">{() => (
           <SavedScreen
             savedItems={savedItems}
@@ -201,27 +236,20 @@ export default function App() {
           />
         )}</Tab.Screen>
         <Tab.Screen name="Settings">{() => (
-          <SettingsScreen categories={categories} updateCategory={updateCategory} bgColor={bgColor} setBgColor={setBgColor} />
+          <SettingsScreen
+            categories={categories}
+            updateCategory={updateCategory}
+            bgColor={bgColor}
+            setBgColor={setBgColor}
+            defaultDayStart={defaultDayStart}
+            defaultDayEnd={defaultDayEnd}
+            setDefaultDayStart={setDefaultDayStart}
+            setDefaultDayEnd={setDefaultDayEnd}
+          />
         )}</Tab.Screen>
       </Tab.Navigator>
     </NavigationContainer>
   );
-}
-
-function timeToMinutes(timeStr) {
-  const { hour, minute, ampm } = parseTime(timeStr);
-  let h = hour;
-  if (ampm === 'PM' && h !== 12) h += 12;
-  if (ampm === 'AM' && h === 12) h = 0;
-  return h * 60 + minute;
-}
-
-function minutesToTime(mins) {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 || 12;
-  return `${h12}:${m.toString().padStart(2,'0')} ${ampm}`;
 }
 
 function Dropdown({ label, value, options, onSelect }) {
@@ -250,26 +278,28 @@ function Dropdown({ label, value, options, onSelect }) {
   );
 }
 
-function HomeScreen({ scheduled, categories, bgColor }) {
+function HomeScreen({ scheduled, categories, bgColor, getDayBounds, todayKey }) {
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = new Date();
+  const bounds = getDayBounds(todayKey);
+  const dayStartMin = timeToMinutes(bounds.start);
+  const dayEndMin = timeToMinutes(bounds.end);
 
   const summary = {};
   let total = 0;
   scheduled.forEach(item => {
     const cat = categories.find(c => c.id === item.categoryId);
     const key = cat ? cat.name : 'Other';
-    const mins = (item.hours || 0) * 60 + (item.minutes || 0);
+    const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
     summary[key] = (summary[key] || 0) + mins;
     total += mins;
   });
-  const openMinutes = Math.max(0, (DAY_END - DAY_START) - total);
+  const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Today</Text>
       <Text style={styles.subtitle}>{now.toLocaleDateString()} · {now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
-
       <View style={styles.summaryCard}>
         <Text style={styles.section}>Day summary</Text>
         {Object.entries(summary).map(([name, mins]) => (
@@ -277,12 +307,11 @@ function HomeScreen({ scheduled, categories, bgColor }) {
         ))}
         <Text style={styles.subtitle}>Open: {(openMinutes / 60).toFixed(1)}h</Text>
       </View>
-
       <Text style={styles.section}>Next up</Text>
       {sorted.slice(0, 3).map(item => (
         <View key={item.id} style={styles.card}>
           <Text style={styles.cardTitle}>{item.name}</Text>
-          <Text style={styles.subtitle}>{item.time} · {item.noDuration ? 'No duration' : `${item.hours || 0}h ${item.minutes || 0}m`}</Text>
+          <Text style={styles.subtitle}>{item.time} – {item.endTime || item.time}</Text>
         </View>
       ))}
       {sorted.length === 0 && <Text style={styles.subtitle}>Nothing scheduled yet</Text>}
@@ -290,21 +319,26 @@ function HomeScreen({ scheduled, categories, bgColor }) {
   );
 }
 
-function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor }) {
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, dayBounds, setDayBounds, projects }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [hour, setHour] = useState(9);
-  const [minute, setMinute] = useState(0);
-  const [ampm, setAmpm] = useState('AM');
-  const [hours, setHours] = useState(0);
-  const [minutes, setMinutes] = useState(30);
-  const [noDuration, setNoDuration] = useState(false);
+  const [startHour, setStartHour] = useState(9);
+  const [startMinute, setStartMinute] = useState(0);
+  const [startAmpm, setStartAmpm] = useState('AM');
+  const [endHour, setEndHour] = useState(9);
+  const [endMinute, setEndMinute] = useState(30);
+  const [endAmpm, setEndAmpm] = useState('AM');
   const [categoryId, setCategoryId] = useState(null);
   const [recur, setRecur] = useState('none');
+  const [showHours, setShowHours] = useState(false);
+  const [quickDur, setQuickDur] = useState(null);
 
   const key = dateKey(currentDate);
   const holiday = holidays[key];
+  const dayStartMin = timeToMinutes(dayBounds.start);
+  const dayEndMin = timeToMinutes(dayBounds.end);
+
   const dayRecurring = recurring.filter(r => {
     if (r.freq === 'annually') return r.month === currentDate.getMonth() + 1 && r.day === currentDate.getDate();
     if (r.freq === 'monthly') return r.day === currentDate.getDate();
@@ -316,49 +350,71 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
 
   const openEdit = (item) => {
-    const t = parseTime(item.time);
+    const s = parseTime(item.time);
+    const e = parseTime(item.endTime || item.time);
     setEditingId(item.id);
     setName(item.name);
-    setHour(t.hour); setMinute(t.minute); setAmpm(t.ampm);
-    setHours(item.hours || 0); setMinutes(item.minutes || 0);
-    setNoDuration(!!item.noDuration);
+    setStartHour(s.hour); setStartMinute(s.minute); setStartAmpm(s.ampm);
+    setEndHour(e.hour); setEndMinute(e.minute); setEndAmpm(e.ampm);
     setCategoryId(item.categoryId);
     setRecur('none');
     setShowAdd(true);
   };
 
+  const applyQuick = (mins) => {
+    const startStr = formatTime(startHour, startMinute, startAmpm);
+    const endStr = addMinutesToTime(startStr, mins);
+    const e = parseTime(endStr);
+    setEndHour(e.hour); setEndMinute(e.minute); setEndAmpm(e.ampm);
+    setQuickDur(mins);
+  };
+
   const saveItem = () => {
     if (!name.trim()) return;
-    const time = formatTime(hour, minute, ampm);
-    const item = { name: name.trim(), time, hours: noDuration ? 0 : hours, minutes: noDuration ? 0 : minutes, noDuration, categoryId };
+    const time = formatTime(startHour, startMinute, startAmpm);
+    const endTime = formatTime(endHour, endMinute, endAmpm);
+    const item = { name: name.trim(), time, endTime, categoryId };
     if (editingId) updateScheduled(editingId, item);
     else addScheduled(item);
     if (recur !== 'none' && !editingId) {
-      addRecurring({ name: name.trim(), freq: recur, month: currentDate.getMonth() + 1, day: currentDate.getDate(), weekday: currentDate.getDay(), time, hours, minutes, noDuration, categoryId });
+      addRecurring({ name: name.trim(), freq: recur, month: currentDate.getMonth() + 1, day: currentDate.getDate(), weekday: currentDate.getDay(), time, endTime, categoryId });
     }
     resetForm();
   };
 
   const resetForm = () => {
-    setName(''); setHour(9); setMinute(0); setAmpm('AM'); setHours(0); setMinutes(30); setNoDuration(false); setCategoryId(null); setRecur('none'); setEditingId(null); setShowAdd(false);
+    setName(''); setStartHour(9); setStartMinute(0); setStartAmpm('AM');
+    setEndHour(9); setEndMinute(30); setEndAmpm('AM');
+    setCategoryId(null); setRecur('none'); setQuickDur(null); setEditingId(null); setShowAdd(false);
   };
 
   const scheduleFromSaved = (item) => {
-    setName(item.name); setHours(item.hours || 0); setMinutes(item.minutes || 30); setNoDuration(!!item.noDuration); setCategoryId(item.categoryId); setEditingId(null); setRecur('none'); setShowAdd(true);
+    setName(item.name); setCategoryId(item.categoryId); setEditingId(null); setRecur('none'); setShowAdd(true);
   };
 
   const dayBlocks = [];
-  let current = DAY_START;
+  let current = dayStartMin;
   sorted.forEach(item => {
     const start = timeToMinutes(item.time);
-    const dur = item.noDuration ? 15 : durationToMinutes(item.hours, item.minutes);
+    const end = Math.max(start, timeToMinutes(item.endTime || item.time));
+    const displayEnd = end === start ? start + 15 : end;
     if (start > current) dayBlocks.push({ type: 'open', start: current, end: start });
-    dayBlocks.push({ type: 'item', item, start, end: start + dur });
-    current = Math.max(current, start + dur);
+    dayBlocks.push({ type: 'item', item, start, end: displayEnd });
+    current = Math.max(current, displayEnd);
   });
-  if (current < DAY_END) dayBlocks.push({ type: 'open', start: current, end: DAY_END });
+  if (current < dayEndMin) dayBlocks.push({ type: 'open', start: current, end: dayEndMin });
 
   const catOptions = categories.map(c => ({ label: c.name, value: c.id }));
+
+  const summary = {};
+  let total = 0;
+  sorted.forEach(item => {
+    const cat = getCategory(item.categoryId);
+    const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
+    summary[cat.name] = (summary[cat.name] || 0) + mins;
+    total += mins;
+  });
+  const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
@@ -369,23 +425,43 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       </View>
       <TouchableOpacity style={styles.todayBtn} onPress={goToday}><Text style={styles.todayText}>Today</Text></TouchableOpacity>
 
+      <View style={styles.summaryCard}>
+        <Text style={styles.section}>Summary</Text>
+        {Object.entries(summary).map(([name, mins]) => (
+          <Text key={name} style={styles.subtitle}>{name}: {(mins / 60).toFixed(1)}h</Text>
+        ))}
+        <Text style={styles.subtitle}>Open: {(openMinutes / 60).toFixed(1)}h</Text>
+      </View>
+
+      <TouchableOpacity onPress={() => setShowHours(!showHours)}>
+        <Text style={styles.subtitle}>Day hours: {dayBounds.start} – {dayBounds.end} {showHours ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+      {showHours && (
+        <View style={styles.card}>
+          <Text style={styles.label}>Start</Text>
+          <TimePicker value={dayBounds.start} onChange={(t) => setDayBounds(t, dayBounds.end)} />
+          <Text style={styles.label}>End</Text>
+          <TimePicker value={dayBounds.end} onChange={(t) => setDayBounds(dayBounds.start, t)} />
+        </View>
+      )}
+
       {holiday && <View style={styles.holidayBanner}><Text style={styles.holidayText}>🎉 {holiday}</Text></View>}
       {dayRecurring.map(r => <View key={r.id} style={styles.holidayBanner}><Text style={styles.holidayText}>↻ {r.name}</Text></View>)}
 
       {dayBlocks.map((block, i) => {
         if (block.type === 'open') {
           const height = Math.max(40, ((block.end - block.start) / 60) * 50);
-          return <View key={i} style={[styles.openBlock, { minHeight: height }]}><Text style={styles.openText}>{minutesToTime(block.start)} – {minutesToTime(block.end)}</Text></View>;
+          return <View key={i} style={[styles.openBlock, { minHeight: height }]}><Text style={styles.openText}>Open · {minutesToTime(block.start)} – {minutesToTime(block.end)}</Text></View>;
         }
         const item = block.item;
         const cat = getCategory(item.categoryId);
-        const height = item.noDuration ? 50 : Math.max(60, (durationToMinutes(item.hours, item.minutes) / 60) * 70);
+        const height = Math.max(50, ((block.end - block.start) / 60) * 70);
         return (
           <View key={item.id} style={[styles.block, { minHeight: height, backgroundColor: cat.color }]}>
             <TouchableOpacity onPress={() => toggleDone(item.id)} style={styles.check}><Text>{item.done ? '✓' : '○'}</Text></TouchableOpacity>
             <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
               <Text style={[styles.cardTitle, item.done && styles.doneText]}>{item.name}</Text>
-              <Text style={styles.subtitle}>{item.time} · {item.noDuration ? 'No duration' : `${item.hours || 0}h ${item.minutes || 0}m`}</Text>
+              <Text style={styles.subtitle}>{item.time} – {item.endTime || item.time}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => deleteScheduled(item.id)} style={styles.deleteBtn}><Text style={{ color: '#C97B7B' }}>✕</Text></TouchableOpacity>
           </View>
@@ -411,28 +487,21 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
           <Text style={styles.label}>Name</Text>
           <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
 
-          <Text style={styles.label}>Time</Text>
+          <Text style={styles.label}>Start</Text>
           <View style={styles.row}>
-            <Dropdown value={String(hour)} options={Array.from({length:12},(_,i)=>i+1).map(h=>({label:String(h),value:h}))} onSelect={o=>setHour(o.value)} />
-            <Dropdown value={String(minute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setMinute(o.value)} />
-            <Dropdown value={ampm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setAmpm(o.value)} />
+            <Dropdown value={String(startHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setStartHour(o.value)} />
+            <Dropdown value={String(startMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setStartMinute(o.value)} />
+            <Dropdown value={startAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setStartAmpm(o.value)} />
           </View>
 
-          <View style={styles.row}>
-            <TouchableOpacity style={[styles.checkBox, noDuration && styles.checkBoxOn]} onPress={() => setNoDuration(!noDuration)}>
-              <Text>{noDuration ? '✓' : '○'} No duration</Text>
-            </TouchableOpacity>
-          </View>
+          <Dropdown label="Quick duration" value={quickDur ? `${quickDur} min` : 'None'} options={[{label:'None',value:null}, ...QUICK_DURATIONS.map(m=>({label:`${m} min`,value:m}))]} onSelect={o=>{ if(o.value) applyQuick(o.value); else setQuickDur(null); }} />
 
-          {!noDuration && (
-            <>
-              <Text style={styles.label}>Duration</Text>
-              <View style={styles.row}>
-                <Dropdown label="Hours" value={String(hours)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setHours(o.value)} />
-                <Dropdown label="Minutes" value={String(minutes)} options={MINUTES.map(m=>({label:String(m),value:m}))} onSelect={o=>setMinutes(o.value)} />
-              </View>
-            </>
-          )}
+          <Text style={styles.label}>End</Text>
+          <View style={styles.row}>
+            <Dropdown value={String(endHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setEndHour(o.value)} />
+            <Dropdown value={String(endMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setEndMinute(o.value)} />
+            <Dropdown value={endAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setEndAmpm(o.value)} />
+          </View>
 
           <Dropdown label="Category" value={getCategory(categoryId).name} options={catOptions} onSelect={o=>setCategoryId(o.value)} />
           {!editingId && <Dropdown label="Make recurring?" value={recur} options={RECUR_OPTIONS.map(o=>({label:o,value:o}))} onSelect={o=>setRecur(o.value)} />}
@@ -442,6 +511,26 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
         </View>
       )}
     </ScrollView>
+  );
+}
+
+function TimePicker({ value, onChange }) {
+  const t = parseTime(value);
+  const [hour, setHour] = useState(t.hour);
+  const [minute, setMinute] = useState(t.minute);
+  const [ampm, setAmpm] = useState(t.ampm);
+
+  const update = (h, m, a) => {
+    setHour(h); setMinute(m); setAmpm(a);
+    onChange(formatTime(h, m, a));
+  };
+
+  return (
+    <View style={styles.row}>
+      <Dropdown value={String(hour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>update(o.value, minute, ampm)} />
+      <Dropdown value={String(minute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>update(hour, o.value, ampm)} />
+      <Dropdown value={ampm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>update(hour, minute, o.value)} />
+    </View>
   );
 }
 
@@ -510,20 +599,145 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
   );
 }
 
-function ProjectsScreen({ projects, setProjects, bgColor }) {
+function ProjectsScreen({ projects, setProjects, updateProject, bgColor, addScheduled, currentDate }) {
+  const [editingId, setEditingId] = useState(null);
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
+  const [newStep, setNewStep] = useState('');
+  const [expanded, setExpanded] = useState({});
+  const [schedulingId, setSchedulingId] = useState(null);
+  const [schedHour, setSchedHour] = useState(9);
+  const [schedMinute, setSchedMinute] = useState(0);
+  const [schedAmpm, setSchedAmpm] = useState('AM');
+  const [schedEndHour, setSchedEndHour] = useState(10);
+  const [schedEndMinute, setSchedEndMinute] = useState(0);
+  const [schedEndAmpm, setSchedEndAmpm] = useState('AM');
+
   const addProject = () => {
-    if (projects.length >= 3) { Alert.alert('Limit reached', 'You can have up to 3 active projects.'); return; }
-    setProjects([...projects, { id: Date.now(), name: 'New project', completed: false, segments: [] }]);
+    if (projects.length >= 3) {
+      Alert.alert('Limit reached', 'You can have up to 3 active projects.');
+      return;
+    }
+    setProjects([...projects, { id: Date.now(), name: 'New project', target: '', segments: [] }]);
   };
+
+  const openEdit = (p) => {
+    setEditingId(p.id); setName(p.name); setTarget(p.target || '');
+  };
+
+  const saveProject = () => {
+    if (!name.trim()) return;
+    updateProject(editingId, { name: name.trim(), target });
+    setEditingId(null);
+  };
+
+  const addStep = (projectId) => {
+    if (!newStep.trim()) return;
+    const p = projects.find(pr => pr.id === projectId);
+    const openCount = (p.segments || []).filter(s => !s.done).length;
+    if (openCount >= 8) {
+      Alert.alert('Open steps full', 'Finish or check off some steps before adding more.');
+      return;
+    }
+    const segments = [...(p.segments || []), { id: Date.now(), name: newStep.trim(), done: false }];
+    updateProject(projectId, { segments });
+    setNewStep('');
+  };
+
+  const toggleStep = (projectId, stepId) => {
+    const p = projects.find(pr => pr.id === projectId);
+    const segments = p.segments.map(s => s.id === stepId ? { ...s, done: !s.done } : s);
+    updateProject(projectId, { segments });
+  };
+
+  const reopenStep = (projectId, stepId) => {
+    toggleStep(projectId, stepId);
+  };
+
+  const scheduleProjectTime = (project) => {
+    const time = formatTime(schedHour, schedMinute, schedAmpm);
+    const endTime = formatTime(schedEndHour, schedEndMinute, schedEndAmpm);
+    addScheduled({ name: `Project: ${project.name}`, time, endTime, categoryId: 6, projectId: project.id });
+    setSchedulingId(null);
+  };
+
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Projects</Text>
-      {projects.map(p => (
-        <View key={p.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{p.name}{p.completed ? ' ✓' : ''}</Text>
-          <Text style={styles.subtitle}>{(p.segments || []).filter(s => s.done).length} / {(p.segments || []).length} steps</Text>
-        </View>
-      ))}
+      {projects.map(p => {
+        const openSteps = (p.segments || []).filter(s => !s.done);
+        const doneSteps = (p.segments || []).filter(s => s.done);
+        const isExpanded = expanded[p.id];
+        return (
+          <View key={p.id} style={{ marginBottom: 16 }}>
+            <View style={styles.card}>
+              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(p)}>
+                <Text style={styles.cardTitle}>{p.name}</Text>
+                <Text style={styles.subtitle}>{openSteps.length} open · {doneSteps.length} done{p.target ? ` · Target: ${p.target}` : ''}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setSchedulingId(schedulingId === p.id ? null : p.id)}>
+                <Text style={{ color: '#C97B7B' }}>Schedule</Text>
+              </TouchableOpacity>
+            </View>
+
+            {editingId === p.id && (
+              <View style={styles.card}>
+                <Text style={styles.label}>Name</Text>
+                <TextInput style={styles.input} value={name} onChangeText={setName} />
+                <Text style={styles.label}>Target date (optional)</Text>
+                <TextInput style={styles.input} placeholder="e.g. Dec 20" value={target} onChangeText={setTarget} />
+                <TouchableOpacity style={styles.button} onPress={saveProject}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => setEditingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+              </View>
+            )}
+
+            {schedulingId === p.id && (
+              <View style={styles.card}>
+                <Text style={styles.label}>Schedule time for this project</Text>
+                <Text style={styles.label}>Start</Text>
+                <View style={styles.row}>
+                  <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} />
+                  <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} />
+                  <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} />
+                </View>
+                <Text style={styles.label}>End</Text>
+                <View style={styles.row}>
+                  <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} />
+                  <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} />
+                  <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} />
+                </View>
+                <TouchableOpacity style={styles.button} onPress={() => scheduleProjectTime(p)}><Text style={styles.buttonText}>Add to today</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => setSchedulingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+              </View>
+            )}
+
+            {openSteps.map(s => (
+              <View key={s.id} style={[styles.card, { marginLeft: 16 }]}>
+                <TouchableOpacity onPress={() => toggleStep(p.id, s.id)} style={styles.check}><Text>○</Text></TouchableOpacity>
+                <Text style={{ flex: 1 }}>{s.name}</Text>
+              </View>
+            ))}
+
+            {doneSteps.length > 0 && (
+              <TouchableOpacity onPress={() => setExpanded({ ...expanded, [p.id]: !isExpanded })}>
+                <Text style={styles.subtitle}>{doneSteps.length} completed {isExpanded ? '▲' : '▼'}</Text>
+              </TouchableOpacity>
+            )}
+            {isExpanded && doneSteps.map(s => (
+              <TouchableOpacity key={s.id} style={[styles.card, { marginLeft: 16, opacity: 0.6 }]} onLongPress={() => reopenStep(p.id, s.id)}>
+                <Text style={styles.doneText}>{s.name} (long-press to reopen)</Text>
+              </TouchableOpacity>
+            ))}
+
+            {openSteps.length < 8 && (
+              <View style={styles.row}>
+                <TextInput style={[styles.input, { flex: 1 }]} placeholder="New step" value={newStep} onChangeText={setNewStep} />
+                <TouchableOpacity style={styles.button} onPress={() => addStep(p.id)}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
+              </View>
+            )}
+          </View>
+        );
+      })}
       {projects.length < 3 && <TouchableOpacity style={styles.button} onPress={addProject}><Text style={styles.buttonText}>+ New project</Text></TouchableOpacity>}
     </ScrollView>
   );
@@ -532,9 +746,6 @@ function ProjectsScreen({ projects, setProjects, bgColor }) {
 function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring, addRecurring, updateRecurring, deleteRecurring, categories, getCategory, bgColor }) {
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [hours, setHours] = useState(0);
-  const [minutes, setMinutes] = useState(30);
-  const [noDuration, setNoDuration] = useState(false);
   const [categoryId, setCategoryId] = useState(null);
   const [showRecurForm, setShowRecurForm] = useState(false);
   const [rName, setRName] = useState('');
@@ -548,12 +759,12 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
   const catOptions = categories.map(c => ({ label: c.name, value: c.id }));
 
   const openEdit = (item) => {
-    setEditingId(item.id); setName(item.name); setHours(item.hours || 0); setMinutes(item.minutes || 0); setNoDuration(!!item.noDuration); setCategoryId(item.categoryId);
+    setEditingId(item.id); setName(item.name); setCategoryId(item.categoryId);
   };
 
   const save = () => {
     if (!name.trim()) return;
-    const item = { name: name.trim(), hours: noDuration ? 0 : hours, minutes: noDuration ? 0 : minutes, noDuration, categoryId };
+    const item = { name: name.trim(), categoryId };
     if (editingId) updateSaved(editingId, item);
     else addSaved(item);
     setEditingId(null); setName(''); setCategoryId(null);
@@ -579,7 +790,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
           <View style={styles.card}>
             <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
               <Text style={styles.cardTitle}>{item.name}</Text>
-              <Text style={styles.subtitle}>{item.noDuration ? 'No duration' : `${item.hours || 0}h ${item.minutes || 0}m`} · {getCategory(item.categoryId).name}</Text>
+              <Text style={styles.subtitle}>{getCategory(item.categoryId).name}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => deleteSaved(item.id)}><Text style={{ color: '#C97B7B' }}>✕</Text></TouchableOpacity>
           </View>
@@ -587,17 +798,6 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
             <View style={styles.card}>
               <Text style={styles.label}>Name</Text>
               <TextInput style={styles.input} value={name} onChangeText={setName} />
-              <View style={styles.row}>
-                <TouchableOpacity style={[styles.checkBox, noDuration && styles.checkBoxOn]} onPress={() => setNoDuration(!noDuration)}>
-                  <Text>{noDuration ? '✓' : '○'} No duration</Text>
-                </TouchableOpacity>
-              </View>
-              {!noDuration && (
-                <View style={styles.row}>
-                  <Dropdown label="Hours" value={String(hours)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setHours(o.value)} />
-                  <Dropdown label="Minutes" value={String(minutes)} options={MINUTES.map(m=>({label:String(m),value:m}))} onSelect={o=>setMinutes(o.value)} />
-                </View>
-              )}
               <Dropdown label="Category" value={getCategory(categoryId).name} options={catOptions} onSelect={o=>setCategoryId(o.value)} />
               <TouchableOpacity style={styles.button} onPress={save}><Text style={styles.buttonText}>Update</Text></TouchableOpacity>
               <TouchableOpacity onPress={() => setEditingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
@@ -611,17 +811,6 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
           <Text style={styles.section}>New saved item</Text>
           <Text style={styles.label}>Name</Text>
           <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
-          <View style={styles.row}>
-            <TouchableOpacity style={[styles.checkBox, noDuration && styles.checkBoxOn]} onPress={() => setNoDuration(!noDuration)}>
-              <Text>{noDuration ? '✓' : '○'} No duration</Text>
-            </TouchableOpacity>
-          </View>
-          {!noDuration && (
-            <View style={styles.row}>
-              <Dropdown label="Hours" value={String(hours)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setHours(o.value)} />
-              <Dropdown label="Minutes" value={String(minutes)} options={MINUTES.map(m=>({label:String(m),value:m}))} onSelect={o=>setMinutes(o.value)} />
-            </View>
-          )}
           <Dropdown label="Category" value={getCategory(categoryId).name} options={catOptions} onSelect={o=>setCategoryId(o.value)} />
           <TouchableOpacity style={styles.button} onPress={save}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
         </View>
@@ -661,7 +850,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
   );
 }
 
-function SettingsScreen({ categories, updateCategory, bgColor, setBgColor }) {
+function SettingsScreen({ categories, updateCategory, bgColor, setBgColor, defaultDayStart, defaultDayEnd, setDefaultDayStart, setDefaultDayEnd }) {
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [color, setColor] = useState('');
@@ -679,7 +868,13 @@ function SettingsScreen({ categories, updateCategory, bgColor, setBgColor }) {
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Settings</Text>
-      <Text style={styles.subtitle}>Customize categories and background.</Text>
+      <Text style={styles.subtitle}>Defaults and categories.</Text>
+
+      <Text style={styles.section}>Default day hours</Text>
+      <Text style={styles.label}>Starts at</Text>
+      <TimePicker value={defaultDayStart} onChange={setDefaultDayStart} />
+      <Text style={styles.label}>Ends at</Text>
+      <TimePicker value={defaultDayEnd} onChange={setDefaultDayEnd} />
 
       <Text style={styles.section}>Background</Text>
       <View style={styles.palette}>
@@ -740,8 +935,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: '#F5F0EB', padding: 12, borderRadius: 8, marginBottom: 8 },
   dropdown: { backgroundColor: '#F5F0EB', padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  checkBox: { padding: 10, borderRadius: 8, backgroundColor: '#F5F0EB', marginVertical: 8 },
-  checkBoxOn: { backgroundColor: '#E8F0E8' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 40 },
   modalContent: { backgroundColor: 'white', borderRadius: 16, padding: 12 },
   modalItem: { padding: 14, borderBottomWidth: 1, borderBottomColor: '#F5F0EB' },
