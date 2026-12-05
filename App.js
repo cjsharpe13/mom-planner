@@ -1,3 +1,10 @@
+// Updated App.js with refined projects
+// - Projects as own category
+// - Other as special uneditable
+// - Project detail view / collapse
+// - Target date via normal schedule
+// - Step-specific scheduling from project or day quick-add
+
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -17,8 +24,10 @@ const DEFAULT_CATEGORIES = [
   { id: 3, name: 'Errand', color: '#E8EEF8' },
   { id: 4, name: 'Commitment', color: '#EDE8F5' },
   { id: 5, name: 'Faith', color: '#F8F0E0' },
-  { id: 6, name: 'Other', color: '#FFFFFF' },
+  { id: 6, name: 'Project', color: '#F4C7C3' },
 ];
+
+const OTHER_CATEGORY = { id: 0, name: 'Other', color: '#FFFFFF' };
 
 const STARTER_ITEMS = [
   { id: 1, name: 'Laundry', categoryId: 1 },
@@ -128,12 +137,13 @@ export default function App() {
   const [defaultDayEnd, setDefaultDayEnd] = useState('10:00 PM');
   const [dayHours, setDayHours] = useState({});
   const [projects, setProjects] = useState([
-    { id: 1, name: 'Spare room', target: '', segments: [
+    { id: 1, name: 'Spare room', targetDate: null, segments: [
       { id: 1, name: 'Sort items', done: true },
       { id: 2, name: 'Pack donations', done: false },
       { id: 3, name: 'Deep clean', done: false }
     ]}
   ]);
+  const [openProjectId, setOpenProjectId] = useState(null);
 
   const todayKey = dateKey(new Date());
   const viewKey = dateKey(currentDate);
@@ -173,7 +183,7 @@ export default function App() {
   const dayScheduled = scheduled.filter(s => s.dateKey === viewKey);
   const homeScheduled = scheduled.filter(s => s.dateKey === todayKey && !s.done);
 
-  const getCategory = (id) => categories.find(c => c.id === id) || { name: 'Other', color: '#FFFFFF' };
+  const getCategory = (id) => id === 0 ? OTHER_CATEGORY : (categories.find(c => c.id === id) || OTHER_CATEGORY);
 
   return (
     <NavigationContainer>
@@ -184,7 +194,7 @@ export default function App() {
         headerStyle: { backgroundColor: bgColor },
         headerTitleStyle: { color: '#3A3330' }
       }}>
-        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} getDayBounds={getDayBounds} todayKey={todayKey} />}</Tab.Screen>
+        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} getDayBounds={getDayBounds} todayKey={todayKey} getCategory={getCategory} />}</Tab.Screen>
         <Tab.Screen name="Day">{() => (
           <DayScreen
             currentDate={currentDate}
@@ -205,6 +215,8 @@ export default function App() {
             dayBounds={getDayBounds(viewKey)}
             setDayBounds={(start, end) => setDayBounds(viewKey, start, end)}
             projects={projects}
+            openProjectId={openProjectId}
+            setOpenProjectId={setOpenProjectId}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Calendar">{() => (
@@ -214,11 +226,22 @@ export default function App() {
             scheduled={scheduled}
             holidays={US_HOLIDAYS}
             recurring={recurring}
+            projects={projects}
             bgColor={bgColor}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Projects">{() => (
-          <ProjectsScreen projects={projects} setProjects={setProjects} updateProject={updateProject} bgColor={bgColor} addScheduled={addScheduled} currentDate={currentDate} />
+          <ProjectsScreen
+            projects={projects}
+            setProjects={setProjects}
+            updateProject={updateProject}
+            bgColor={bgColor}
+            addScheduled={addScheduled}
+            currentDate={currentDate}
+            setCurrentDate={setCurrentDate}
+            openProjectId={openProjectId}
+            setOpenProjectId={setOpenProjectId}
+          />
         )}</Tab.Screen>
         <Tab.Screen name="Saved">{() => (
           <SavedScreen
@@ -278,7 +301,7 @@ function Dropdown({ label, value, options, onSelect }) {
   );
 }
 
-function HomeScreen({ scheduled, categories, bgColor, getDayBounds, todayKey }) {
+function HomeScreen({ scheduled, categories, bgColor, getDayBounds, todayKey, getCategory }) {
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = new Date();
   const bounds = getDayBounds(todayKey);
@@ -288,8 +311,8 @@ function HomeScreen({ scheduled, categories, bgColor, getDayBounds, todayKey }) 
   const summary = {};
   let total = 0;
   scheduled.forEach(item => {
-    const cat = categories.find(c => c.id === item.categoryId);
-    const key = cat ? cat.name : 'Other';
+    const cat = getCategory(item.categoryId);
+    const key = cat.name;
     const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
     summary[key] = (summary[key] || 0) + mins;
     total += mins;
@@ -319,7 +342,7 @@ function HomeScreen({ scheduled, categories, bgColor, getDayBounds, todayKey }) 
   );
 }
 
-function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, dayBounds, setDayBounds, projects }) {
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, dayBounds, setDayBounds, projects, openProjectId, setOpenProjectId }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
@@ -329,10 +352,13 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   const [endHour, setEndHour] = useState(9);
   const [endMinute, setEndMinute] = useState(30);
   const [endAmpm, setEndAmpm] = useState('AM');
-  const [categoryId, setCategoryId] = useState(null);
+  const [categoryId, setCategoryId] = useState(0);
   const [recur, setRecur] = useState('none');
   const [showHours, setShowHours] = useState(false);
   const [quickDur, setQuickDur] = useState(null);
+  const [showProjectAdd, setShowProjectAdd] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [selectedStepId, setSelectedStepId] = useState(null);
 
   const key = dateKey(currentDate);
   const holiday = holidays[key];
@@ -385,11 +411,24 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   const resetForm = () => {
     setName(''); setStartHour(9); setStartMinute(0); setStartAmpm('AM');
     setEndHour(9); setEndMinute(30); setEndAmpm('AM');
-    setCategoryId(null); setRecur('none'); setQuickDur(null); setEditingId(null); setShowAdd(false);
+    setCategoryId(0); setRecur('none'); setQuickDur(null); setEditingId(null); setShowAdd(false);
   };
 
   const scheduleFromSaved = (item) => {
     setName(item.name); setCategoryId(item.categoryId); setEditingId(null); setRecur('none'); setShowAdd(true);
+  };
+
+  const quickAddProject = () => {
+    if (!selectedProjectId || !selectedStepId) return;
+    const project = projects.find(p => p.id === selectedProjectId);
+    const step = project?.segments.find(s => s.id === selectedStepId);
+    if (!project || !step) return;
+    const time = formatTime(startHour, startMinute, startAmpm);
+    const endTime = formatTime(endHour, endMinute, endAmpm);
+    addScheduled({ name: `${project.name}: ${step.name}`, time, endTime, categoryId: 6, projectId: project.id, stepId: step.id });
+    setShowProjectAdd(false);
+    setSelectedProjectId(null);
+    setSelectedStepId(null);
   };
 
   const dayBlocks = [];
@@ -404,7 +443,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   });
   if (current < dayEndMin) dayBlocks.push({ type: 'open', start: current, end: dayEndMin });
 
-  const catOptions = categories.map(c => ({ label: c.name, value: c.id }));
+  const catOptions = [{ label: 'Other', value: 0 }, ...categories.map(c => ({ label: c.name, value: c.id }))];
 
   const summary = {};
   let total = 0;
@@ -415,6 +454,8 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
     total += mins;
   });
   const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
+
+  const selectedProject = projects.find(p => p.id === selectedProjectId);
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
@@ -475,7 +516,34 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
             <Text style={styles.chipText}>{item.name}</Text>
           </TouchableOpacity>
         ))}
+        <TouchableOpacity style={styles.quickChip} onPress={() => setShowProjectAdd(true)}>
+          <Text style={styles.chipText}>Project step</Text>
+        </TouchableOpacity>
       </ScrollView>
+
+      {showProjectAdd && (
+        <View style={styles.card}>
+          <Text style={styles.section}>Add project step</Text>
+          <Dropdown label="Project" value={selectedProject?.name || 'Choose'} options={projects.map(p => ({ label: p.name, value: p.id }))} onSelect={o => { setSelectedProjectId(o.value); setSelectedStepId(null); }} />
+          {selectedProject && (
+            <Dropdown label="Step" value={selectedProject.segments.find(s => s.id === selectedStepId)?.name || 'Choose'} options={selectedProject.segments.filter(s => !s.done).map(s => ({ label: s.name, value: s.id }))} onSelect={o => setSelectedStepId(o.value)} />
+          )}
+          <Text style={styles.label}>Start</Text>
+          <View style={styles.row}>
+            <Dropdown value={String(startHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setStartHour(o.value)} />
+            <Dropdown value={String(startMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setStartMinute(o.value)} />
+            <Dropdown value={startAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setStartAmpm(o.value)} />
+          </View>
+          <Text style={styles.label}>End</Text>
+          <View style={styles.row}>
+            <Dropdown value={String(endHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setEndHour(o.value)} />
+            <Dropdown value={String(endMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setEndMinute(o.value)} />
+            <Dropdown value={endAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setEndAmpm(o.value)} />
+          </View>
+          <TouchableOpacity style={styles.button} onPress={quickAddProject}><Text style={styles.buttonText}>Add to day</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowProjectAdd(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+        </View>
+      )}
 
       {!showAdd ? (
         <TouchableOpacity style={styles.button} onPress={() => { resetForm(); setShowAdd(true); }}>
@@ -534,7 +602,7 @@ function TimePicker({ value, onChange }) {
   );
 }
 
-function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recurring, bgColor }) {
+function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recurring, projects, bgColor }) {
   const [viewMonth, setViewMonth] = useState(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1));
   const [showJump, setShowJump] = useState(false);
   const [jumpYear, setJumpYear] = useState(String(currentDate.getFullYear()));
@@ -550,7 +618,7 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
 
   const hasItems = (day) => {
     const k = dateKey(new Date(year, month, day));
-    return scheduled.some(s => s.dateKey === k) || holidays[k];
+    return scheduled.some(s => s.dateKey === k) || holidays[k] || projects.some(p => p.targetDate === k);
   };
 
   const isSelected = (day) => day && currentDate.getFullYear() === year && currentDate.getMonth() === month && currentDate.getDate() === day;
@@ -599,35 +667,35 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
   );
 }
 
-function ProjectsScreen({ projects, setProjects, updateProject, bgColor, addScheduled, currentDate }) {
+function ProjectsScreen({ projects, setProjects, updateProject, bgColor, addScheduled, currentDate, setCurrentDate, openProjectId, setOpenProjectId }) {
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [target, setTarget] = useState('');
+  const [targetDate, setTargetDate] = useState(null);
   const [newStep, setNewStep] = useState('');
-  const [expanded, setExpanded] = useState({});
-  const [schedulingId, setSchedulingId] = useState(null);
+  const [schedulingStepId, setSchedulingStepId] = useState(null);
   const [schedHour, setSchedHour] = useState(9);
   const [schedMinute, setSchedMinute] = useState(0);
   const [schedAmpm, setSchedAmpm] = useState('AM');
   const [schedEndHour, setSchedEndHour] = useState(10);
   const [schedEndMinute, setSchedEndMinute] = useState(0);
   const [schedEndAmpm, setSchedEndAmpm] = useState('AM');
+  const [schedDate, setSchedDate] = useState(currentDate);
 
   const addProject = () => {
     if (projects.length >= 3) {
       Alert.alert('Limit reached', 'You can have up to 3 active projects.');
       return;
     }
-    setProjects([...projects, { id: Date.now(), name: 'New project', target: '', segments: [] }]);
+    setProjects([...projects, { id: Date.now(), name: 'New project', targetDate: null, segments: [] }]);
   };
 
   const openEdit = (p) => {
-    setEditingId(p.id); setName(p.name); setTarget(p.target || '');
+    setEditingId(p.id); setName(p.name); setTargetDate(p.targetDate);
   };
 
   const saveProject = () => {
     if (!name.trim()) return;
-    updateProject(editingId, { name: name.trim(), target });
+    updateProject(editingId, { name: name.trim(), targetDate });
     setEditingId(null);
   };
 
@@ -650,92 +718,92 @@ function ProjectsScreen({ projects, setProjects, updateProject, bgColor, addSche
     updateProject(projectId, { segments });
   };
 
-  const reopenStep = (projectId, stepId) => {
-    toggleStep(projectId, stepId);
-  };
-
-  const scheduleProjectTime = (project) => {
+  const scheduleStep = (project, step) => {
     const time = formatTime(schedHour, schedMinute, schedAmpm);
     const endTime = formatTime(schedEndHour, schedEndMinute, schedEndAmpm);
-    addScheduled({ name: `Project: ${project.name}`, time, endTime, categoryId: 6, projectId: project.id });
-    setSchedulingId(null);
+    const dateKeyStr = dateKey(schedDate);
+    addScheduled({ name: `${project.name}: ${step.name}`, time, endTime, categoryId: 6, projectId: project.id, stepId: step.id, dateKey: dateKeyStr });
+    setSchedulingStepId(null);
+    setCurrentDate(schedDate);
   };
+
+  if (openProjectId) {
+    const project = projects.find(p => p.id === openProjectId);
+    if (!project) return null;
+    const openSteps = (project.segments || []).filter(s => !s.done);
+    const doneSteps = (project.segments || []).filter(s => s.done);
+    return (
+      <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+        <TouchableOpacity onPress={() => setOpenProjectId(null)}><Text style={styles.subtitle}>‹ Back to projects</Text></TouchableOpacity>
+        <Text style={styles.title}>{project.name}</Text>
+        {project.targetDate && <Text style={styles.subtitle}>Target: {project.targetDate}</Text>}
+
+        {openSteps.map(s => (
+          <View key={s.id} style={styles.card}>
+            <TouchableOpacity onPress={() => toggleStep(project.id, s.id)} style={styles.check}><Text>○</Text></TouchableOpacity>
+            <Text style={{ flex: 1 }}>{s.name}</Text>
+            <TouchableOpacity onPress={() => setSchedulingStepId(schedulingStepId === s.id ? null : s.id)}>
+              <Text style={{ color: '#C97B7B' }}>Schedule</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+
+        {schedulingStepId && (
+          <View style={styles.card}>
+            <Text style={styles.label}>Schedule this step</Text>
+            <Text style={styles.label}>Date</Text>
+            <TextInput style={styles.input} value={dateKey(schedDate)} onChangeText={(t) => { const d = new Date(t); if (!isNaN(d)) setSchedDate(d); }} />
+            <Text style={styles.label}>Start</Text>
+            <View style={styles.row}>
+              <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} />
+              <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} />
+              <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} />
+            </View>
+            <Text style={styles.label}>End</Text>
+            <View style={styles.row}>
+              <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} />
+              <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} />
+              <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} />
+            </View>
+            <TouchableOpacity style={styles.button} onPress={() => scheduleStep(project, openSteps.find(s => s.id === schedulingStepId))}><Text style={styles.buttonText}>Add to calendar</Text></TouchableOpacity>
+          </View>
+        )}
+
+        {doneSteps.length > 0 && (
+          <View>
+            <Text style={styles.subtitle}>{doneSteps.length} completed</Text>
+            {doneSteps.map(s => (
+              <TouchableOpacity key={s.id} style={[styles.card, { opacity: 0.6 }]} onLongPress={() => toggleStep(project.id, s.id)}>
+                <Text style={styles.doneText}>{s.name} (long-press to reopen)</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {openSteps.length < 8 && (
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} placeholder="New step" value={newStep} onChangeText={setNewStep} />
+            <TouchableOpacity style={styles.button} onPress={() => addStep(project.id)}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
+          </View>
+        )}
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Projects</Text>
       {projects.map(p => {
-        const openSteps = (p.segments || []).filter(s => !s.done);
-        const doneSteps = (p.segments || []).filter(s => s.done);
-        const isExpanded = expanded[p.id];
+        const openCount = (p.segments || []).filter(s => !s.done).length;
+        const doneCount = (p.segments || []).filter(s => s.done).length;
         return (
-          <View key={p.id} style={{ marginBottom: 16 }}>
-            <View style={styles.card}>
-              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(p)}>
-                <Text style={styles.cardTitle}>{p.name}</Text>
-                <Text style={styles.subtitle}>{openSteps.length} open · {doneSteps.length} done{p.target ? ` · Target: ${p.target}` : ''}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setSchedulingId(schedulingId === p.id ? null : p.id)}>
-                <Text style={{ color: '#C97B7B' }}>Schedule</Text>
-              </TouchableOpacity>
+          <TouchableOpacity key={p.id} style={styles.card} onPress={() => setOpenProjectId(p.id)}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{p.name}</Text>
+              <Text style={styles.subtitle}>{openCount} open · {doneCount} done{p.targetDate ? ` · Target: ${p.targetDate}` : ''}</Text>
             </View>
-
-            {editingId === p.id && (
-              <View style={styles.card}>
-                <Text style={styles.label}>Name</Text>
-                <TextInput style={styles.input} value={name} onChangeText={setName} />
-                <Text style={styles.label}>Target date (optional)</Text>
-                <TextInput style={styles.input} placeholder="e.g. Dec 20" value={target} onChangeText={setTarget} />
-                <TouchableOpacity style={styles.button} onPress={saveProject}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
-                <TouchableOpacity onPress={() => setEditingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
-              </View>
-            )}
-
-            {schedulingId === p.id && (
-              <View style={styles.card}>
-                <Text style={styles.label}>Schedule time for this project</Text>
-                <Text style={styles.label}>Start</Text>
-                <View style={styles.row}>
-                  <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} />
-                  <Dropdown value={String(schedMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedMinute(o.value)} />
-                  <Dropdown value={schedAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedAmpm(o.value)} />
-                </View>
-                <Text style={styles.label}>End</Text>
-                <View style={styles.row}>
-                  <Dropdown value={String(schedEndHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedEndHour(o.value)} />
-                  <Dropdown value={String(schedEndMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setSchedEndMinute(o.value)} />
-                  <Dropdown value={schedEndAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setSchedEndAmpm(o.value)} />
-                </View>
-                <TouchableOpacity style={styles.button} onPress={() => scheduleProjectTime(p)}><Text style={styles.buttonText}>Add to today</Text></TouchableOpacity>
-                <TouchableOpacity onPress={() => setSchedulingId(null)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
-              </View>
-            )}
-
-            {openSteps.map(s => (
-              <View key={s.id} style={[styles.card, { marginLeft: 16 }]}>
-                <TouchableOpacity onPress={() => toggleStep(p.id, s.id)} style={styles.check}><Text>○</Text></TouchableOpacity>
-                <Text style={{ flex: 1 }}>{s.name}</Text>
-              </View>
-            ))}
-
-            {doneSteps.length > 0 && (
-              <TouchableOpacity onPress={() => setExpanded({ ...expanded, [p.id]: !isExpanded })}>
-                <Text style={styles.subtitle}>{doneSteps.length} completed {isExpanded ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
-            )}
-            {isExpanded && doneSteps.map(s => (
-              <TouchableOpacity key={s.id} style={[styles.card, { marginLeft: 16, opacity: 0.6 }]} onLongPress={() => reopenStep(p.id, s.id)}>
-                <Text style={styles.doneText}>{s.name} (long-press to reopen)</Text>
-              </TouchableOpacity>
-            ))}
-
-            {openSteps.length < 8 && (
-              <View style={styles.row}>
-                <TextInput style={[styles.input, { flex: 1 }]} placeholder="New step" value={newStep} onChangeText={setNewStep} />
-                <TouchableOpacity style={styles.button} onPress={() => addStep(p.id)}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
-              </View>
-            )}
-          </View>
+            <Text>›</Text>
+          </TouchableOpacity>
         );
       })}
       {projects.length < 3 && <TouchableOpacity style={styles.button} onPress={addProject}><Text style={styles.buttonText}>+ New project</Text></TouchableOpacity>}
@@ -746,7 +814,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, bgColor, addSche
 function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring, addRecurring, updateRecurring, deleteRecurring, categories, getCategory, bgColor }) {
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [categoryId, setCategoryId] = useState(null);
+  const [categoryId, setCategoryId] = useState(0);
   const [showRecurForm, setShowRecurForm] = useState(false);
   const [rName, setRName] = useState('');
   const [rFreq, setRFreq] = useState('annually');
@@ -756,7 +824,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
 
   const daysInSelectedMonth = new Date(2026, rMonth + 1, 0).getDate();
   const dayOptions = Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1);
-  const catOptions = categories.map(c => ({ label: c.name, value: c.id }));
+  const catOptions = [{ label: 'Other', value: 0 }, ...categories.map(c => ({ label: c.name, value: c.id }))];
 
   const openEdit = (item) => {
     setEditingId(item.id); setName(item.name); setCategoryId(item.categoryId);
@@ -767,7 +835,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
     const item = { name: name.trim(), categoryId };
     if (editingId) updateSaved(editingId, item);
     else addSaved(item);
-    setEditingId(null); setName(''); setCategoryId(null);
+    setEditingId(null); setName(''); setCategoryId(0);
   };
 
   const openRecurEdit = (r) => {
@@ -868,7 +936,7 @@ function SettingsScreen({ categories, updateCategory, bgColor, setBgColor, defau
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Settings</Text>
-      <Text style={styles.subtitle}>Defaults and categories.</Text>
+      <Text style={styles.subtitle}>Defaults and categories. “Other” is fixed.</Text>
 
       <Text style={styles.section}>Default day hours</Text>
       <Text style={styles.label}>Starts at</Text>
@@ -884,6 +952,10 @@ function SettingsScreen({ categories, updateCategory, bgColor, setBgColor, defau
       </View>
 
       <Text style={styles.section}>Categories</Text>
+      <View style={styles.card}>
+        <View style={[styles.colorDot, { backgroundColor: OTHER_CATEGORY.color }]} />
+        <Text style={styles.cardTitle}>Other (fixed)</Text>
+      </View>
       {categories.map(cat => (
         <View key={cat.id}>
           <TouchableOpacity style={styles.card} onPress={() => openEdit(cat)}>
