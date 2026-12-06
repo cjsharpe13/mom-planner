@@ -393,7 +393,7 @@ export default function App() {
           tabBarActiveBackgroundColor: buttonColor,
           tabBarAllowFontScaling: false,
           tabBarLabelStyle: { fontSize: 10, marginHorizontal: 0 },
-          tabBarItemStyle: { paddingHorizontal: 0 },
+          tabBarItemStyle: { paddingHorizontal: 0, minWidth: 0 },
           headerStyle: { backgroundColor: bgColor },
           headerTitleStyle: { color: '#3A3330' }
         }}
@@ -570,7 +570,7 @@ export default function App() {
 function Dropdown({ label, value, options, onSelect, inputBg, cardBg }) {
   const [open, setOpen] = useState(false);
   return (
-    <View style={{ flex: 1, marginHorizontal: 2 }}>
+    <View style={label ? styles.field : styles.compactField}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TouchableOpacity style={[styles.dropdown, { backgroundColor: inputBg || '#F5EDE6' }]} onPress={() => setOpen(true)}>
         <Text numberOfLines={1}>{value ?? '—'}</Text>
@@ -684,7 +684,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Today</Text>
       <Text style={styles.subtitle}>{now.toLocaleDateString()} · {now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
       <View style={[styles.summaryCard, { backgroundColor: cardBg }]}>
@@ -729,6 +729,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
       )}
 
       <Text style={styles.section}>Alarms</Text>
+      <Text style={styles.subtitle}>Saved on this phone. They do not ring yet.</Text>
       {alarms.map(a => (
         <View key={a.id} style={[styles.card, { backgroundColor: cardBg }]}>
           <View style={{ flex: 1 }}>
@@ -743,7 +744,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
           <Text style={styles.buttonText}>+ Add alarm</Text>
         </TouchableOpacity>
       ) : (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.label}>Name</Text>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="Alarm name" value={alarmName} onChangeText={setAlarmName} />
           <Text style={styles.label}>Time</Text>
@@ -765,7 +766,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
             <TouchableOpacity onPress={() => setSchedulingTodoId(schedulingTodoId === t.id ? null : t.id)}><Text style={{ color: '#C97B7B' }}>Schedule</Text></TouchableOpacity>
           </View>
           {schedulingTodoId === t.id && (
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.formCard, { backgroundColor: cardBg }]}>
               <Text style={styles.label}>Schedule or attach</Text>
               <TouchableOpacity style={[styles.checkBox, { backgroundColor: inputBg }]} onPress={() => setAttachToProject(!attachToProject)}>
                 <Text>{attachToProject ? '✓' : '○'} Attach to project (no schedule)</Text>
@@ -802,7 +803,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
           <Text style={styles.buttonText}>+ Add To Do</Text>
         </TouchableOpacity>
       ) : (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="New to-do" value={newTodo} onChangeText={setNewTodo} />
           <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => { if (newTodo.trim()) { addTodo(newTodo.trim()); setNewTodo(''); setShowAdd(false); } }}><Text style={styles.buttonText}>Add</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowAdd(false)}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
@@ -844,18 +845,18 @@ function HistoryScreen({ scheduled, bgColor, cardBg, buttonColor, getCategory, h
   if (insights.length === 0) insights.push('Looking steady so far.');
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => setHistoryWeekOffset(historyWeekOffset - 1)} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
-        <Text style={styles.title}>{weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – {addDays(weekStart, 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+        <Text style={[styles.title, styles.headerTitle]} numberOfLines={2}>{weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – {addDays(weekStart, 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
         <TouchableOpacity onPress={() => setHistoryWeekOffset(historyWeekOffset + 1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
 
-      <View style={[styles.row, { alignItems: 'stretch' }]}>
-        {[{ title: 'Previous', summary: prev, edge: { marginRight: 4 } }, { title: 'Current', summary: curr, edge: { marginHorizontal: 2 } }, { title: 'Next', summary: next, edge: { marginLeft: 4 } }].map(col => {
+      <View>
+        {[{ title: 'Previous', summary: prev }, { title: 'Current', summary: curr }, { title: 'Next', summary: next }].map(col => {
           const entries = Object.entries(col.summary.byCategory).filter(([, mins]) => mins > 0);
           return (
-            <View key={col.title} style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg }, col.edge]}>
+            <View key={col.title} style={[styles.summaryCard, { backgroundColor: cardBg }]}>
               <Text style={styles.subtitle}>{col.title}</Text>
               {entries.length === 0
                 ? <Text style={styles.subtitle}>Nothing scheduled</Text>
@@ -1142,10 +1143,10 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   const openTodos = todoItems.filter(t => !t.done);
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => changeDay(-1)} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
-        <Text style={styles.title}>{currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+        <Text style={[styles.title, styles.headerTitle]} numberOfLines={2}>{currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
         <TouchableOpacity onPress={() => changeDay(1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
       <TouchableOpacity style={styles.todayBtn} onPress={goToday}><Text style={styles.todayText}>Today</Text></TouchableOpacity>
@@ -1168,7 +1169,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
         <Text style={styles.subtitle}>Day hours: {dayBounds.start} – {dayBounds.end} {showHours ? '▲' : '▼'}</Text>
       </TouchableOpacity>
       {showHours && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.label}>Start</Text>
           <TimePicker value={dayBounds.start} onChange={(t) => setDayBounds(t, dayBounds.end)} inputBg={inputBg} cardBg={cardBg} />
           <Text style={styles.label}>End</Text>
@@ -1181,20 +1182,22 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
 
       {dayBlocks.map((block, i) => {
         if (block.type === 'open') {
-          const height = Math.max(40, ((block.end - block.start) / 60) * 50);
+          const height = Math.min(96, Math.max(44, ((block.end - block.start) / 60) * 28));
           return <View key={i} style={[styles.openBlock, { minHeight: height, backgroundColor: openBg }]}><Text style={styles.openText}>Open · {minutesToTime(block.start)} – {minutesToTime(block.end)}</Text></View>;
         }
         const item = block.item;
         const cat = getCategory(item.categoryId);
         const height = Math.max(50, ((block.end - block.start) / 60) * 70);
         return (
-          <View key={item.id} style={[styles.block, { minHeight: height, backgroundColor: cat.color }]}>
-            <TouchableOpacity onPress={() => toggleDone(item.id)} style={styles.check}><Text>{item.done ? '✓' : '○'}</Text></TouchableOpacity>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
-              <Text style={[styles.cardTitle, item.done && styles.doneText]}>{item.name} {item.important ? '★' : ''} {item.reminder && item.reminder !== 'none' ? '🔔' : ''}</Text>
-              <Text style={styles.subtitle}>{item.time} – {item.endTime || item.time}</Text>
-            </TouchableOpacity>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View key={item.id} style={[styles.block, styles.blockStack, { minHeight: height, backgroundColor: cat.color }]}>
+            <View style={styles.blockMain}>
+              <TouchableOpacity onPress={() => toggleDone(item.id)} style={styles.check}><Text>{item.done ? '✓' : '○'}</Text></TouchableOpacity>
+              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(item)}>
+                <Text style={[styles.cardTitle, item.done && styles.doneText]}>{item.name} {item.important ? '★' : ''} {item.reminder && item.reminder !== 'none' ? '🔔' : ''}</Text>
+                <Text style={styles.subtitle}>{item.time} – {item.endTime || item.time}</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.blockActions}>
               <TouchableOpacity onPress={() => adjustDuration(item.id, -15)} style={styles.adjustBtn}><Text style={{ color: '#C97B7B' }}>–15</Text></TouchableOpacity>
               <TouchableOpacity onPress={() => adjustDuration(item.id, 15)} style={styles.adjustBtn}><Text style={{ color: '#C97B7B' }}>+15</Text></TouchableOpacity>
               <TouchableOpacity onPress={() => deleteScheduled(item.id)} style={styles.deleteBtn}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
@@ -1219,7 +1222,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       </ScrollView>
 
       {showTodoAdd && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.section}>Add from To Do</Text>
           <Dropdown label="Item" value={openTodos.find(t => t.id === selectedTodoId)?.name || 'Choose'} options={openTodos.map(t => ({ label: t.name, value: t.id }))} onSelect={o => setSelectedTodoId(o.value)} inputBg={inputBg} cardBg={cardBg} />
           <Text style={styles.label}>Start</Text>
@@ -1241,7 +1244,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       )}
 
       {showProjectAdd && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.section}>Add from project</Text>
           <Dropdown label="Project" value={selectedProject?.name || 'Choose'} options={projects.map(p => ({ label: p.name, value: p.id }))} onSelect={o => { setSelectedProjectId(o.value); setSelectedStepId(null); }} inputBg={inputBg} cardBg={cardBg} />
           {selectedProject && (
@@ -1275,7 +1278,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
           <Text style={styles.buttonText}>+ New</Text>
         </TouchableOpacity>
       ) : (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.section}>{editingId ? 'Edit item' : 'New item'}</Text>
           <Text style={styles.label}>Name</Text>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="Name" value={name} onChangeText={setName} />
@@ -1387,11 +1390,11 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
   const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => setViewMonth(new Date(year, month - 1, 1))} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => setShowJump(!showJump)}>
-          <Text style={styles.title}>{viewMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
+          <Text style={[styles.title, styles.headerTitle]} numberOfLines={2}>{viewMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setViewMonth(new Date(year, month + 1, 1))} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
@@ -1399,7 +1402,7 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
         <Text style={styles.todayText}>Today</Text>
       </TouchableOpacity>
       {showJump && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.label}>Year</Text>
           <TextInput style={styles.input} value={jumpYear} onChangeText={setJumpYear} keyboardType="numeric" />
           <Dropdown label="Month" value={MONTHS[jumpMonth]} options={MONTHS.map((m,i)=>({label:m,value:i}))} onSelect={o=>setJumpMonth(o.value)} cardBg={cardBg} />
@@ -1407,9 +1410,9 @@ function CalendarScreen({ currentDate, setCurrentDate, scheduled, holidays, recu
         </View>
       )}
       <View style={styles.calendarGrid}>
-        {['S','M','T','W','T','F','S'].map(d => <Text key={d} style={styles.calHeader}>{d}</Text>)}
+        {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => <Text key={d} style={styles.calHeader}>{d}</Text>)}
         {cells.map((day, i) => (
-          <TouchableOpacity key={i} style={[styles.calCell, isSelected(day) && styles.selectedDay, isToday(day) && !isSelected(day) && styles.todayDay]} onPress={() => day && setCurrentDate(new Date(year, month, day))}>
+          <TouchableOpacity key={`day-${i}`} style={[styles.calCell, isSelected(day) && styles.selectedDay, isToday(day) && !isSelected(day) && styles.todayDay]} onPress={() => day && setCurrentDate(new Date(year, month, day))}>
             <Text style={styles.calDay}>{day || ''}</Text>
             {day && hasItems(day) && <View style={styles.dot} />}
             {day && hasImportant(day) && <Text style={styles.importantIcon}>★</Text>}
@@ -1495,7 +1498,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, completeProject,
     const openSteps = (project.segments || []).filter(s => !s.done);
     const doneSteps = (project.segments || []).filter(s => s.done);
     return (
-      <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+      <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <TouchableOpacity onPress={() => setOpenProjectId(null)}><Text style={styles.subtitle}>‹ Back to projects</Text></TouchableOpacity>
         <Text style={styles.title}>{project.name} {project.completed ? '(Complete)' : ''}</Text>
         {project.targetDate && <Text style={styles.subtitle}>Target: {project.targetDate}</Text>}
@@ -1511,7 +1514,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, completeProject,
         ))}
 
         {schedulingStepId && (
-          <View style={[styles.card, { backgroundColor: cardBg }]}>
+          <View style={[styles.formCard, { backgroundColor: cardBg }]}>
             <Text style={styles.label}>Schedule this step</Text>
             <Text style={styles.label}>Date</Text>
             <TextInput style={styles.input} value={dateKey(schedDate)} onChangeText={(t) => { const d = parseDateKey(t); if (d) setSchedDate(d); }} />
@@ -1559,7 +1562,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, completeProject,
   }
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Projects</Text>
       {activeProjects.map(p => {
         const openCount = (p.segments || []).filter(s => !s.done).length;
@@ -1645,7 +1648,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Lists</Text>
 
       <Text style={styles.section}>To Do</Text>
@@ -1660,7 +1663,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
             <TouchableOpacity onPress={() => deleteTodo(t.id)} style={{ marginLeft: 8 }}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
           </View>
           {schedulingTodoId === t.id && (
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.formCard, { backgroundColor: cardBg }]}>
               <Text style={styles.label}>Schedule or attach</Text>
               <TouchableOpacity style={[styles.checkBox, { backgroundColor: inputBg }]} onPress={() => setAttachToProject(!attachToProject)}>
                 <Text>{attachToProject ? '✓' : '○'} Attach to project (no schedule)</Text>
@@ -1707,7 +1710,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
             <TouchableOpacity onPress={() => deleteNote(n.id)}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
           </TouchableOpacity>
           {editingNoteId === n.id && (
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.formCard, { backgroundColor: cardBg }]}>
               <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={editTitle} onChangeText={setEditTitle} placeholder="Title (optional)" />
               <TextInput style={[styles.input, { backgroundColor: inputBg, minHeight: 80 }]} value={editBody} onChangeText={setEditBody} placeholder="Note" multiline />
               <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={() => { updateNote(n.id, { title: editTitle, body: editBody }); setEditingNoteId(null); }}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
@@ -1717,7 +1720,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
         </View>
       ))}
       {notes.length < 10 && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.label}>New note</Text>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="Title (optional)" value={newNoteTitle} onChangeText={setNewNoteTitle} />
           <TextInput style={[styles.input, { backgroundColor: inputBg, minHeight: 80 }]} placeholder="Note" value={newNoteBody} onChangeText={setNewNoteBody} multiline />
@@ -1768,7 +1771,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Saved</Text>
       {savedItems.map(item => (
         <View key={item.id}>
@@ -1780,7 +1783,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
             <TouchableOpacity onPress={() => deleteSaved(item.id)}><Text style={{ color: '#C97B7B' }}>Delete</Text></TouchableOpacity>
           </View>
           {editingId === item.id && (
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.formCard, { backgroundColor: cardBg }]}>
               <Text style={styles.label}>Name</Text>
               <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={name} onChangeText={setName} />
               <Dropdown label="Category" value={getCategory(categoryId).name} options={catOptions} onSelect={o=>setCategoryId(o.value)} inputBg={inputBg} cardBg={cardBg} />
@@ -1792,7 +1795,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
       ))}
 
       {editingId === null && (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.section}>New saved item</Text>
           <Text style={styles.label}>Name</Text>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="Name" value={name} onChangeText={setName} />
@@ -1817,7 +1820,7 @@ function SavedScreen({ savedItems, addSaved, updateSaved, deleteSaved, recurring
           <Text style={styles.buttonText}>+ Add recurring</Text>
         </TouchableOpacity>
       ) : (
-        <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.formCard, { backgroundColor: cardBg }]}>
           <Text style={styles.label}>Name</Text>
           <TextInput style={[styles.input, { backgroundColor: inputBg }]} placeholder="Name" value={rName} onChangeText={setRName} />
           <Dropdown label="Repeats" value={rFreq} options={RECUR_OPTIONS.filter(o=>o!=='none').map(o=>({label:o,value:o}))} onSelect={o=>setRFreq(o.value)} inputBg={inputBg} cardBg={cardBg} />
@@ -1851,7 +1854,7 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Settings</Text>
       <Text style={styles.subtitle}>One scheme sets the look.</Text>
 
@@ -1880,7 +1883,7 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
             <Text style={styles.cardTitle}>{cat.name}</Text>
           </TouchableOpacity>
           {editingId === cat.id && (
-            <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.formCard, { backgroundColor: cardBg }]}>
               <Text style={styles.label}>Name</Text>
               <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={name} onChangeText={setName} />
               <Text style={styles.label}>Color</Text>
@@ -1900,16 +1903,24 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
+  container: { flex: 1, padding: 16 },
+  scrollContent: { paddingBottom: 32 },
   loading: { alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 24, fontWeight: '600', color: '#3A3330' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 18, marginHorizontal: 8 },
   section: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#3A3330' },
   label: { fontSize: 13, color: '#6B5E58', marginBottom: 4, marginTop: 8 },
   subtitle: { color: '#6B5E58', marginBottom: 8 },
   card: { padding: 16, borderRadius: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center' },
+  formCard: { padding: 16, borderRadius: 16, marginBottom: 12, width: '100%', flexDirection: 'column', alignItems: 'stretch' },
+  field: { alignSelf: 'stretch', width: '100%' },
+  compactField: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 84, marginHorizontal: 2 },
   cardTitle: { fontWeight: '600', fontSize: 16, marginBottom: 4 },
   summaryCard: { padding: 16, borderRadius: 16, marginBottom: 16 },
   block: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, marginBottom: 8 },
+  blockStack: { flexDirection: 'column', alignItems: 'stretch' },
+  blockMain: { flexDirection: 'row', alignItems: 'center' },
+  blockActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
   openBlock: { borderRadius: 12, marginBottom: 8, justifyContent: 'center', paddingLeft: 16, borderWidth: 1, borderColor: '#E0D6CE', borderStyle: 'dashed' },
   openText: { color: '#6B5E58', fontSize: 13 },
   check: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
@@ -1924,10 +1935,10 @@ const styles = StyleSheet.create({
   navBtnText: { fontSize: 24, color: '#3A3330' },
   todayBtn: { alignSelf: 'center', backgroundColor: 'white', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16, marginBottom: 12 },
   todayText: { color: '#C97B7B', fontWeight: '600' },
-  input: { padding: 12, borderRadius: 8, marginBottom: 8 },
+  input: { padding: 12, borderRadius: 8, marginBottom: 8, width: '100%' },
   dropdown: { padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, minHeight: 44 },
-  row: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 4 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 40 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', width: '100%', marginBottom: 4 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 24 },
   modalContent: { borderRadius: 16, padding: 20 },
   modalTitle: { fontSize: 18, fontWeight: '600', marginBottom: 8 },
   modalMessage: { color: '#6B5E58', marginBottom: 16 },
@@ -1939,7 +1950,7 @@ const styles = StyleSheet.create({
   holidayBanner: { backgroundColor: '#EDE8F5', padding: 10, borderRadius: 12, marginBottom: 8 },
   holidayText: { fontWeight: '600', color: '#3A3330' },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calHeader: { width: '14.28%', textAlign: 'center', fontWeight: '600', marginBottom: 8 },
+  calHeader: { width: '14.28%', textAlign: 'center', fontWeight: '600', fontSize: 12, marginBottom: 8 },
   calCell: { width: '14.28%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
   selectedDay: { borderWidth: 2, borderColor: '#3A3330', borderRadius: 20 },
   todayDay: { borderWidth: 1, borderColor: '#C97B7B', borderRadius: 20 },
@@ -1948,7 +1959,7 @@ const styles = StyleSheet.create({
   importantIcon: { position: 'absolute', top: 2, right: 2, fontSize: 10, color: '#C97B7B' },
   colorDot: { width: 20, height: 20, borderRadius: 10, marginRight: 12 },
   palette: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 },
-  schemeSwatch: { width: 90, height: 76, borderRadius: 12, margin: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center', padding: 4 },
+  schemeSwatch: { width: '46%', minHeight: 84, borderRadius: 12, margin: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center', padding: 6 },
   schemeInner: { width: 24, height: 24, borderRadius: 12, marginBottom: 4 },
   schemeLabel: { fontSize: 10, color: '#3A3330', textAlign: 'center' },
   swatch: { width: 36, height: 36, borderRadius: 18, margin: 4, borderWidth: 2 }

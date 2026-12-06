@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.cjsharpe13.momplanner",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#FDF8F3"
       }

@@ -19,6 +19,7 @@ All of the UI is in `App.js`. Tabs: Home, Day, Calendar, History, Projects, List
 - Day timeline, default 6:00 AM–10:00 PM, quick durations, saved-item chips, quick-add from a project step or a to-do.
 - Home: today’s open items, Review (opens History), unfinished items from earlier days, solo alarms (name and time).
 - Item reminders are a flag only: none, at start, 5 minutes before, 15 minutes before. They do not fire a phone notification yet.
+- Solo alarms on Home are a saved name and time. They do not ring the phone yet.
 - Recurring items, saved starters, US holidays for 2026–2028 including Easter and Good Friday.
 - Projects with steps. The “+ New project” button hides once three active projects exist. That cap is already in the prototype.
 - Six overall color schemes. Category color is separate: ten pastels in `PASTEL_COLORS`.
