@@ -19,7 +19,7 @@ All of the UI is in `App.js`. Tabs: Home, Day, Calendar, History, Projects, List
 - Day timeline, default 6:00 AM–10:00 PM, quick durations, saved-item chips, quick-add from a project step or a to-do.
 - Home: today’s open items, Review (opens History), unfinished items from earlier days, solo alarms (name and time).
 - Item reminders are a flag only: none, at start, 5 minutes before, 15 minutes before. They do not fire a phone notification yet.
-- Solo alarms on Home are a saved name and time. They do not ring the phone yet.
+- Solo alarms on Home ring every day at the saved time. The phone shows a notification with sound. Expo Go has to be allowed to send notifications. Deleting an alarm cancels that ring. On the web preview they are saved and do not ring.
 - Recurring items, saved starters, US holidays for 2026–2028 including Easter and Good Friday.
 - Projects with steps. The “+ New project” button hides once three active projects exist. That cap is already in the prototype.
 - Six overall color schemes. Category color is separate: ten pastels in `PASTEL_COLORS`.
@@ -41,13 +41,19 @@ Eight named categories, plus Other as the uncategorized fallback:
 
 The other two pastels are lilac `#E4DCF2` and sky `#D5E6F5`. The “Work shift” starter is Work. Project steps still schedule as Project.
 
-History still shows scheduling totals: each week card lists categories that have time, plus open time (a fixed 16-hour day). Per-day rows list every category that was scheduled. The existing lines stay: “Chores are a bit heavier this week.” and “You have a good amount of open time this week.”
+History still shows scheduling totals: each week card lists categories that have time, plus open time (a fixed 16-hour day). Per-day rows list every category that was scheduled. Tapping a day opens that day’s schedule. The existing lines stay: “Chores are a bit heavier this week.” and “You have a good amount of open time this week.”
+
+A to-do’s Plan action asks Schedule or Attach to project. Schedule opens the day view with the name and a 30-minute slot already filled, and the day arrows stay available. Attach then asks which open project. The same choice is on Home and on Lists.
+
+The calendar’s selected-day summary names that day’s holiday, any item marked Overview (★), and a project whose due date is that day, along with the hour totals.
+
+The Overview star is saved with a new item. Earlier builds dropped it on save.
 
 ## How to open it on a phone
 
 The project is Expo SDK 58 (`expo` 58.1.1, React Native 0.88). The App Store and Play Store copies of Expo Go are SDK 58, so the current store Expo Go is the one that opens this app. An older Expo Go left over from [expo.dev/go](https://expo.dev/go) will refuse it. Her iPhone 14 can run that Expo Go (iOS 16.4 or later).
 
-On the computer, in this repo: `npm install`, then `npx expo start`. Phone and computer on the same Wi-Fi.
+On the computer, in this repo: `npm install`, then `npx expo start`. This update adds `expo-notifications`, so `npm install` is required before the next phone test. Phone and computer on the same Wi-Fi.
 
 - iPhone: install Expo Go from the App Store, then scan the QR code with the Camera app.
 - Android: install Expo Go from the Play Store, open Expo Go, and use Scan QR code inside that app. Use this for day-to-day iteration. `npx expo start --android` also works when the phone is attached with USB debugging, or when an emulator is running.
@@ -83,4 +89,4 @@ Parked, and not part of her prototype: energy or capacity tags, supplied prayer 
 - Read this file before changing product behavior. Match the calm look: warm neutrals, `#3A3330` text, 16px cards.
 - Her feedback outranks this revisit list.
 - Eight bottom tabs are tight on an iPhone 14 width. If she finds them hard to hit, that is the first layout fix. Do not reorganize the app before she says so.
-- Reminders and alarms are stored, not delivered by the phone yet.
+- Item reminders are still stored only. Solo alarms are delivered by the phone once notifications are allowed.

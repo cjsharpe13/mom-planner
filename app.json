@@ -21,7 +21,14 @@
       "bundler": "metro"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-notifications",
+        {
+          "color": "#E8B4B0",
+          "enableRemoteNotifications": false
+        }
+      ]
     ]
   }
 }
