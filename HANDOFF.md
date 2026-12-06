@@ -44,9 +44,13 @@ History still shows scheduling totals: each week card lists categories that have
 
 ## How to open it on the iPhone 14
 
-Install Expo Go from the App Store. On a computer, in this repo, run `npm install` and then `npx expo start`. Scan the QR code with the iPhone camera while the phone and the computer are on the same Wi-Fi. The app is portrait, phone-sized, and wrapped in a safe area so the notch and home indicator stay clear of the tabs.
+The project is Expo SDK 52 (`expo` ~52.0.0). The App Store and Play Store copies of Expo Go are SDK 58 only, and each Expo Go build runs one SDK. Installing the latest Expo Go on her iPhone 14 and scanning a QR code will not open this project. She would get “Project is incompatible with this version of Expo Go.” The phone itself is new enough: that Expo Go needs iOS 16.4 or later, which the iPhone 14 can run. The mismatch is the SDK.
 
-This pass was checked in the browser at an iPhone 14 size (390 by 844). It has not been tapped through on a physical iPhone 14.
+On a physical iPhone there is no way to install the old SDK 52 Expo Go from the App Store. Expo’s own note for SDK 53 and earlier is to upgrade the project, use the iOS Simulator, or make a development build. Android can still install an SDK 52 Expo Go from [expo.dev/go](https://expo.dev/go). That is why an Android phone on the store Expo Go (SDK 58) also refuses this project.
+
+To use the App Store Expo Go on her phone, the project has to move to SDK 58. A development build installed on the phone needs an Apple Developer Program membership. The iOS Simulator on a Mac can run the SDK 52 Expo Go without that.
+
+This pass was checked in the browser at an iPhone 14 size (390 by 844). It has not been opened in Expo Go on a phone.
 
 ## Leave until her feedback
 
