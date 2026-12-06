@@ -1,4 +1,4 @@
-// Fixed: auto nav to Day, first open slot, consistent To Do for all unfinished
+// History page + Review previous days button on Home
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -55,6 +55,14 @@ function dateKey(d) {
 function addDays(d, n) {
   const r = new Date(d);
   r.setDate(r.getDate() + n);
+  return r;
+}
+
+function startOfWeek(d) {
+  const r = new Date(d);
+  const day = r.getDay();
+  r.setDate(r.getDate() - day);
+  r.setHours(0, 0, 0, 0);
   return r;
 }
 
@@ -154,6 +162,7 @@ export default function App() {
   const [prefill, setPrefill] = useState(null);
   const [returnToUnfinished, setReturnToUnfinished] = useState(false);
   const [activeTab, setActiveTab] = useState('Home');
+  const [historyWeekOffset, setHistoryWeekOffset] = useState(0);
 
   const scheme = COLOR_SCHEMES[schemeIndex];
   const bgColor = scheme.bg;
@@ -340,6 +349,19 @@ export default function App() {
             buttonColor={buttonColor}
           />
         )}</Tab.Screen>
+        <Tab.Screen name="History">{() => (
+          <HistoryScreen
+            scheduled={scheduled}
+            bgColor={bgColor}
+            cardBg={cardBg}
+            buttonColor={buttonColor}
+            getCategory={getCategory}
+            historyWeekOffset={historyWeekOffset}
+            setHistoryWeekOffset={setHistoryWeekOffset}
+            setCurrentDate={setCurrentDate}
+            setActiveTab={setActiveTab}
+          />
+        )}</Tab.Screen>
         <Tab.Screen name="Projects">{() => (
           <ProjectsScreen
             projects={projects}
@@ -494,7 +516,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
     total += mins;
   });
   const openMinutes = Math.max(0, (dayEndMin - dayStartMin) - total);
-  const openTodos = todoItems.filter(t => !t.done).slice(0, 3);
+  const openTodos = todoItems.filter(t => !t.done).slice(0, 10);
 
   const checkOverlap = (startMin, endMin, dateKeyStr) => {
     return scheduled.some(item => {
@@ -551,6 +573,9 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
         ))}
         <Text style={styles.subtitle}>Open: {(openMinutes / 60).toFixed(1)}h</Text>
       </View>
+      <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor, marginBottom: 16 }]} onPress={() => setActiveTab('History')}>
+        <Text style={styles.buttonText}>Review previous days</Text>
+      </TouchableOpacity>
       <Text style={styles.section}>Next up</Text>
       {sorted.slice(0, 3).map(item => (
         <View key={item.id} style={[styles.card, { backgroundColor: cardBg }]}>
@@ -637,6 +662,94 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
   );
 }
 
+function HistoryScreen({ scheduled, bgColor, cardBg, buttonColor, getCategory, historyWeekOffset, setHistoryWeekOffset, setCurrentDate, setActiveTab }) {
+  const weekStart = addDays(startOfWeek(new Date()), historyWeekOffset * 7);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+
+  const getWeekSummary = (offset) => {
+    const start = addDays(startOfWeek(new Date()), offset * 7);
+    const end = addDays(start, 6);
+    const weekItems = scheduled.filter(s => {
+      const d = new Date(s.dateKey);
+      return d >= start && d <= end;
+    });
+    const summary = { Chore: 0, Downtime: 0, Commitment: 0, Open: 0 };
+    let total = 0;
+    weekItems.forEach(item => {
+      const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
+      const cat = getCategory(item.categoryId).name;
+      if (summary[cat] !== undefined) summary[cat] += mins;
+      total += mins;
+    });
+    summary.Open = Math.max(0, 16 * 60 - total); // rough open time
+    return summary;
+  };
+
+  const prev = getWeekSummary(historyWeekOffset - 1);
+  const curr = getWeekSummary(historyWeekOffset);
+  const next = getWeekSummary(historyWeekOffset + 1);
+
+  const insights = [];
+  if (curr.Chore > prev.Chore) insights.push('Chores are a bit heavier this week.');
+  if (curr.Open > 120) insights.push('You have a good amount of open time this week.');
+  if (insights.length === 0) insights.push('Looking steady so far.');
+
+  return (
+    <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => setHistoryWeekOffset(historyWeekOffset - 1)} style={styles.navBtn}><Text style={styles.navBtnText}>‹</Text></TouchableOpacity>
+        <Text style={styles.title}>{weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – {addDays(weekStart, 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+        <TouchableOpacity onPress={() => setHistoryWeekOffset(historyWeekOffset + 1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
+      </View>
+
+      <View style={styles.row}>
+        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginRight: 4 }]}>
+          <Text style={styles.subtitle}>Previous</Text>
+          <Text style={styles.subtitle}>Chores {(prev.Chore/60).toFixed(1)}h</Text>
+          <Text style={styles.subtitle}>Open {(prev.Open/60).toFixed(1)}h</Text>
+        </View>
+        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginHorizontal: 2 }]}>
+          <Text style={styles.subtitle}>Current</Text>
+          <Text style={styles.subtitle}>Chores {(curr.Chore/60).toFixed(1)}h</Text>
+          <Text style={styles.subtitle}>Open {(curr.Open/60).toFixed(1)}h</Text>
+        </View>
+        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginLeft: 4 }]}>
+          <Text style={styles.subtitle}>Next</Text>
+          <Text style={styles.subtitle}>Chores {(next.Chore/60).toFixed(1)}h</Text>
+          <Text style={styles.subtitle}>Open {(next.Open/60).toFixed(1)}h</Text>
+        </View>
+      </View>
+
+      {days.map(d => {
+        const key = dateKey(d);
+        const dayItems = scheduled.filter(s => s.dateKey === key);
+        const summary = {};
+        let total = 0;
+        dayItems.forEach(item => {
+          const cat = getCategory(item.categoryId).name;
+          const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
+          summary[cat] = (summary[cat] || 0) + mins;
+          total += mins;
+        });
+        return (
+          <TouchableOpacity key={key} style={[styles.card, { backgroundColor: cardBg }]} onPress={() => { setCurrentDate(d); setActiveTab('Day'); }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</Text>
+              <Text style={styles.subtitle}>{Object.entries(summary).map(([n, m]) => `${n} ${(m/60).toFixed(1)}h`).join(' · ') || 'Nothing scheduled'}</Text>
+            </View>
+            <Text>›</Text>
+          </TouchableOpacity>
+        );
+      })}
+
+      <View style={[styles.summaryCard, { backgroundColor: cardBg }]}>
+        <Text style={styles.section}>Insights</Text>
+        {insights.map((line, i) => <Text key={i} style={styles.subtitle}>{line}</Text>)}
+      </View>
+    </ScrollView>
+  );
+}
+
 function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, adjustDuration, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, cardBg, openBg, inputBg, buttonColor, dayBounds, setDayBounds, projects, todoItems, showModal, prefill, setPrefill, returnToUnfinished, setReturnToUnfinished, setUnfinished, unfinished, setActiveTab }) {
   const [showAdd, setShowAdd] = useState(!!prefill);
   const [editingId, setEditingId] = useState(null);
@@ -665,7 +778,6 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       setName(prefill.name);
       setCategoryId(prefill.categoryId || 0);
       setDurationMinutes(prefill.duration || 30);
-      // Find first open slot that fits
       const dayItems = scheduled.filter(s => s.dateKey === dateKey(currentDate));
       const sorted = [...dayItems].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
       let current = timeToMinutes(dayBounds.start);
