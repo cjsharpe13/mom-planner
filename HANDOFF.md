@@ -1,104 +1,79 @@
 # Handoff — mom planner
 
-Written December 6, 2026 (America/New_York) so a new session can start from this file plus `main`.
+Revised December 6, 2026 (America/New_York).
 
 Repo: https://github.com/cjsharpe13/mom-planner
 
-The app is a local-first React Native / Expo daily planner for overwhelmed moms, with an ADHD and Christian overlap. The core is a calm, time-based day timeline. The person using it has a variable part-time schedule and a household load. She mostly does focused planning sessions (several days at once) and quick checks during the day. She is not living in the app. Concentration comes in phases, then distraction, so alarms and multi-day planning matter more than a dense dashboard.
+Local-first React Native / Expo daily planner for overwhelmed moms, with an ADHD and Christian overlap. The core is a calm, time-based day timeline. She has a variable part-time schedule and a household load. She plans in focused sessions (often several days at once) and checks in quickly during the day. She is not living in the app. Concentration comes in phases, then distraction, so alarms and multi-day planning matter.
 
-All product UI lives in `App.js`. There is no persistence layer: scheduled items, projects, lists, alarms, and settings are React state and reset on reload. There is no sharing, no device calendar sync, no OS notifications, and no ads.
+## Current goal
 
-## What `main` already has
+Get what is already built onto her iPhone 14 as a working prototype, then take her feedback. That feedback decides what is next. Do not add new product areas before she has used this.
 
-Bottom tabs, all rendered from `App.js`: Home, Day, Calendar, History, Projects, Lists (To Do and Notes), Saved, Settings.
+The wife-facing prototype needs the early category feedback in it: Work and Health are their own categories. That is in this branch.
 
-- Day timeline with start/end bounds (default 6:00 AM–10:00 PM), quick durations (15–120 min), saved-item chips, and quick-add from a project segment or a to-do.
-- Home: today’s open items, a Review jump to History, an unfinished-from-previous-days list (reschedule or move to To Do), and solo alarms (name + time, stored only in state).
-- Item reminders are a flag only: none, at start, 5 min before, 15 min before. Nothing fires a notification.
-- Recurring items (none, daily, weekly, monthly, annually), saved starters, US holidays for 2026–2028 including Easter and Good Friday.
-- Projects with segments, a target date, and completion. No count limit. Sample project: “Spare room.”
-- Six color schemes in `COLOR_SCHEMES`: Cream & Blush, Sage & Peach, Lavender & Cream, Peach & Sage, Powder Blue & Peach, Warm Linen & Rose. Category colors are picked from those scheme button colors (six swatches).
-- History (`HistoryScreen`): a week strip of previous / current / next, hours for Chores and Open only, a per-day category breakdown, and two generic lines (“Chores are a bit heavier this week.” / “You have a good amount of open time this week.”, otherwise “Looking steady so far.”). Open time assumes a fixed 16-hour day, not the user’s day bounds.
+## What she can use
 
-Named categories in `DEFAULT_CATEGORIES` today (plus Other, id 0, as the uncategorized fallback):
+All of the UI is in `App.js`. Tabs: Home, Day, Calendar, History, Projects, Lists (To Do and Notes), Saved, Settings.
+
+- Day timeline, default 6:00 AM–10:00 PM, quick durations, saved-item chips, quick-add from a project step or a to-do.
+- Home: today’s open items, Review (opens History), unfinished items from earlier days, solo alarms (name and time).
+- Item reminders are a flag only: none, at start, 5 minutes before, 15 minutes before. They do not fire a phone notification yet.
+- Recurring items, saved starters, US holidays for 2026–2028 including Easter and Good Friday.
+- Projects with steps. The “+ New project” button hides once three active projects exist. That cap is already in the prototype.
+- Six overall color schemes. Category color is separate: ten pastels in `PASTEL_COLORS`.
+- Plans, lists, alarms, categories, and scheme are saved on the phone (`mom-planner-v1` in AsyncStorage) and survive closing the app.
+- Dates are read as local calendar days, so a day does not slip backward on US time zones.
+
+Eight named categories, plus Other as the uncategorized fallback:
 
 | id | name | color |
 | --- | --- | --- |
-| 1 | Chore | `#E8F0E8` |
-| 2 | Downtime | `#F8E8E8` |
-| 3 | Errand | `#E8EEF8` |
-| 4 | Commitment | `#EDE8F5` |
-| 5 | Faith | `#F8F0E0` |
-| 6 | Project | `#F4C7C3` |
+| 1 | Chore | `#E8F0E8` sage |
+| 2 | Downtime | `#F8E8E8` blush |
+| 3 | Errand | `#E8EEF8` periwinkle |
+| 4 | Commitment | `#EDE8F5` lavender |
+| 5 | Faith | `#F8F0E0` cream |
+| 6 | Project | `#F4C7C3` rose |
+| 7 | Work | `#F0E2D0` sand |
+| 8 | Health | `#D4EEEA` seafoam |
 
-Starter “Work shift” is still Commitment (id 4). There is no Health category.
+The other two pastels are lilac `#E4DCF2` and sky `#D5E6F5`. The “Work shift” starter is Work. Project steps still schedule as Project.
 
-## Decided direction (not built yet)
+History still shows scheduling totals: each week card lists categories that have time, plus open time (a fixed 16-hour day). Per-day rows list every category that was scheduled. The existing lines stay: “Chores are a bit heavier this week.” and “You have a good amount of open time this week.”
 
-Keep the full daily planner free. No ads.
+## How to open it on the iPhone 14
 
-Free:
+Install Expo Go from the App Store. On a computer, in this repo, run `npm install` and then `npx expo start`. Scan the QR code with the iPhone camera while the phone and the computer are on the same Wi-Fi. The app is portrait, phone-sized, and wrapped in a safe area so the notch and home indicator stay clear of the tabs.
 
-- Full daily planner
-- 3-project limit
-- Basic text sharing: time and name only
-- Core color schemes
-- Light, generic insight reminders (wording and thresholds are fixed)
+This pass was checked in the browser at an iPhone 14 size (390 by 844). It has not been tapped through on a physical iPhone 14.
 
-Paid, later:
+## Leave until her feedback
 
-- Deeper History insights
-- Extra customization
-- Advanced sharing (contact groups)
-- Stronger unfinished-item tools
-- Personalized insight reminders: custom goals, thresholds, and wording
-- Future quality-of-life items
+Free and paid is a direction, not a build for this prototype. No ads, no paywall, no accounts. When a paid tier exists later, the ideas are deeper History, extra customization, contact-group sharing, stronger unfinished tools, and personalized goals. The prototype she tries is the full planner as it stands, including all eight categories.
 
-Do not build paywalls, accounts, or contact-group sharing until a session is explicitly about paid features. Enforce the 3-project limit when projects are next touched; it is a product rule, not code.
-
-### Categories
-
-Eight named categories. Work and Health are their own categories, each with its own color. Other stays the uncategorized fallback and is not one of the eight.
-
-Keep Chore, Downtime, Errand, Commitment, Faith, and Project. Add Work and Health. Move the “Work shift” starter onto Work.
-
-Offer 10 pastel colors to choose from for category color. That palette is not chosen yet; do not reuse the six scheme button colors as if they were the palette. Scheme selection (the overall look) stays separate from category color.
-
-### Insights / History
-
-Keep scheduling-based insights: totals, heavier and lighter days, extensions, and open blocks. Use the person’s day bounds for open time instead of the hardcoded 16 hours.
-
-Add light, generic reminders. These are not a tracker:
+These two sentences are examples of the kind of insight we may want later. They are not a feature to build for her first version:
 
 - “You haven’t scheduled any Health time the past two days.”
 - “There’s open time tomorrow — the project due date is coming up.”
 
-Start generic. Personalization is premium and stays out of the free build.
+They should stay light and generic. A later paid option can let her set her own goals, thresholds, and wording. Do not turn insights into a nagging tracker.
 
-## Revisit next
+After she has used the prototype, the revisit list is:
 
-In rough order of fit for how she actually uses the app:
-
-1. Multi-day planning strip, starting at 3 days, plus drag-and-drop rearranging on the timeline.
-2. Stronger quick capture from the Day and Home screens.
-3. Rhythm helpers. Still fuzzy; do not invent a system. Ask before designing one.
-4. Unfinished-item handling. Secondary until there is real usage data. The Home list is enough for now.
-5. Basic text sharing as the default (time + name). Contact-based sharing only as a possible paid feature.
+1. Multi-day planning strip, starting at 3 days, plus drag-and-drop on the timeline.
+2. Stronger quick capture from Day and Home.
+3. Rhythm helpers. Still undefined. Do not invent a system.
+4. Unfinished-item handling, once there is real usage. The Home list is enough for the prototype.
+5. Basic text sharing (time and name). Contact-based sharing only as a possible paid feature.
 6. On-device calendar pull and on-device calendar push as two separate options.
-7. The light Health and goal reminders described above (generic on free, personalized on paid).
+7. The light insight examples above, still generic unless she is on a paid personalization tier.
 
-## Parked
+Parked, and not part of her prototype: energy or capacity tags, supplied prayer or Bible content, heavy end-of-day prompts, ads. Faith stays a category she fills herself.
 
-Leave these out:
+## Notes for the next session
 
-- Energy or capacity tags
-- Supplied prayer or Bible content (Faith stays a category the user fills herself)
-- Heavy end-of-day prompts
-- Ads
-
-## Working notes for the next session
-
-- Read this file before changing product behavior. `App.js` is the full app; match its calm visual tone (warm neutrals, `#3A3330` text, 16px card radius).
-- State is in memory only. A persistence pass is reasonable when a feature needs data to survive reload, and it should stay on device.
-- History insights and category colors are the two places the code and these decisions already disagree. Update both together so Work and Health show up in scheduling insights.
-- Do not add the parked list back in while implementing a revisit item.
+- Read this file before changing product behavior. Match the calm look: warm neutrals, `#3A3330` text, 16px cards.
+- Her feedback outranks this revisit list.
+- Eight bottom tabs are tight on an iPhone 14 width. If she finds them hard to hit, that is the first layout fix. Do not reorganize the app before she says so.
+- Reminders and alarms are stored, not delivered by the phone yet.

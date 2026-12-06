@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Mom Planner",
+    "slug": "mom-planner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FDF8F3",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.cjsharpe13.momplanner"
+    },
+    "android": {
+      "package": "com.cjsharpe13.momplanner",
+      "adaptiveIcon": {
+        "backgroundColor": "#FDF8F3"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

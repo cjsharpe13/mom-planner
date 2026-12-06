@@ -1,9 +1,11 @@
-// History page + Review button + Item reminders + Solo alarms
+// iPhone prototype: eight categories, pastel choices, on-device save
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const Tab = createBottomTabNavigator();
 
@@ -16,6 +18,19 @@ const COLOR_SCHEMES = [
   { name: 'Warm Linen & Rose', bg: '#F8F4F0', button: '#F4C7C3', card: '#FBF8F6', open: '#F8E0DC', input: '#F5EDE6' },
 ];
 
+const PASTEL_COLORS = [
+  '#E8F0E8', // sage
+  '#F8E8E8', // blush
+  '#E8EEF8', // periwinkle
+  '#EDE8F5', // lavender
+  '#F8F0E0', // cream
+  '#F4C7C3', // rose
+  '#F0E2D0', // sand
+  '#D4EEEA', // seafoam
+  '#E4DCF2', // lilac
+  '#D5E6F5', // sky
+];
+
 const DEFAULT_CATEGORIES = [
   { id: 1, name: 'Chore', color: '#E8F0E8' },
   { id: 2, name: 'Downtime', color: '#F8E8E8' },
@@ -23,6 +38,8 @@ const DEFAULT_CATEGORIES = [
   { id: 4, name: 'Commitment', color: '#EDE8F5' },
   { id: 5, name: 'Faith', color: '#F8F0E0' },
   { id: 6, name: 'Project', color: '#F4C7C3' },
+  { id: 7, name: 'Work', color: '#F0E2D0' },
+  { id: 8, name: 'Health', color: '#D4EEEA' },
 ];
 
 const OTHER_CATEGORY = { id: 0, name: 'Other', color: '#FFF9F5' };
@@ -33,7 +50,7 @@ const STARTER_ITEMS = [
   { id: 3, name: 'Prayer', categoryId: 5 },
   { id: 4, name: 'Bible study', categoryId: 5 },
   { id: 5, name: 'Grocery shopping', categoryId: 3 },
-  { id: 6, name: 'Work shift', categoryId: 4 },
+  { id: 6, name: 'Work shift', categoryId: 7 },
   { id: 7, name: 'Meal prep', categoryId: 1 },
   { id: 8, name: 'Family time', categoryId: 2 },
 ];
@@ -57,6 +74,29 @@ function dateKey(d) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function parseDateKey(key) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || '');
+  if (!match) return null;
+  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function mergeCategories(saved) {
+  const kept = Array.isArray(saved)
+    ? saved
+        .filter(c => c && typeof c.id === 'number' && c.id !== 0 && typeof c.name === 'string' && c.name.trim())
+        .map(c => ({
+          id: c.id,
+          name: c.name.trim(),
+          color: PASTEL_COLORS.includes(c.color) ? c.color : (DEFAULT_CATEGORIES.find(d => d.id === c.id)?.color || PASTEL_COLORS[0]),
+        }))
+    : [];
+  const present = new Set(kept.map(c => c.id));
+  const missing = DEFAULT_CATEGORIES.filter(c => !present.has(c.id));
+  const merged = [...kept, ...missing];
+  return merged.length ? merged : DEFAULT_CATEGORIES;
 }
 
 function addDays(d, n) {
@@ -107,6 +147,7 @@ function buildHolidays() {
 }
 
 const US_HOLIDAYS = buildHolidays();
+const STORAGE_KEY = 'mom-planner-v1';
 
 function parseTime(timeStr) {
   const match = timeStr.match(/(\d+):?(\d*)\s*(AM|PM)/i);
@@ -171,6 +212,46 @@ export default function App() {
   const [returnToUnfinished, setReturnToUnfinished] = useState(false);
   const [activeTab, setActiveTab] = useState('Home');
   const [historyWeekOffset, setHistoryWeekOffset] = useState(0);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (cancelled) return;
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (Array.isArray(data.scheduled)) setScheduled(data.scheduled);
+          if (Array.isArray(data.savedItems)) setSavedItems(data.savedItems);
+          if (Array.isArray(data.recurring)) setRecurring(data.recurring);
+          setCategories(mergeCategories(data.categories));
+          if (Number.isInteger(data.schemeIndex) && data.schemeIndex >= 0 && data.schemeIndex < COLOR_SCHEMES.length) setSchemeIndex(data.schemeIndex);
+          if (typeof data.defaultDayStart === 'string') setDefaultDayStart(data.defaultDayStart);
+          if (typeof data.defaultDayEnd === 'string') setDefaultDayEnd(data.defaultDayEnd);
+          if (data.dayHours && typeof data.dayHours === 'object') setDayHours(data.dayHours);
+          if (Array.isArray(data.projects)) setProjects(data.projects);
+          if (Array.isArray(data.todoItems)) setTodoItems(data.todoItems);
+          if (Array.isArray(data.notes)) setNotes(data.notes);
+          if (Array.isArray(data.alarms)) setAlarms(data.alarms);
+        }
+      } catch (e) {
+        // Keep the starter day if the saved copy cannot be read.
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const payload = {
+      scheduled, savedItems, recurring, categories, schemeIndex,
+      defaultDayStart, defaultDayEnd, dayHours, projects, todoItems, notes, alarms,
+    };
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload)).catch(() => {});
+  }, [ready, scheduled, savedItems, recurring, categories, schemeIndex, defaultDayStart, defaultDayEnd, dayHours, projects, todoItems, notes, alarms]);
 
   const scheme = COLOR_SCHEMES[schemeIndex];
   const bgColor = scheme.bg;
@@ -290,7 +371,19 @@ export default function App() {
 
   const getCategory = (id) => id === 0 ? OTHER_CATEGORY : (categories.find(c => c.id === id) || OTHER_CATEGORY);
 
+  if (!ready) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <View style={[styles.container, styles.loading, { backgroundColor: COLOR_SCHEMES[0].bg }]}>
+          <Text style={styles.title}>Mom Planner</Text>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
+    <SafeAreaProvider>
     <NavigationContainer>
       <StatusBar style="dark" />
       <Tab.Navigator 
@@ -298,6 +391,9 @@ export default function App() {
           tabBarActiveTintColor: '#3A3330',
           tabBarInactiveTintColor: '#6B5E58',
           tabBarActiveBackgroundColor: buttonColor,
+          tabBarAllowFontScaling: false,
+          tabBarLabelStyle: { fontSize: 10, marginHorizontal: 0 },
+          tabBarItemStyle: { paddingHorizontal: 0 },
           headerStyle: { backgroundColor: bgColor },
           headerTitleStyle: { color: '#3A3330' }
         }}
@@ -467,6 +563,7 @@ export default function App() {
         </View>
       </Modal>
     </NavigationContainer>
+    </SafeAreaProvider>
   );
 }
 
@@ -678,7 +775,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
               ) : (
                 <>
                   <Text style={styles.label}>Date</Text>
-                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = new Date(txt); if (!isNaN(d)) setSchedDate(d); }} />
+                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = parseDateKey(txt); if (d) setSchedDate(d); }} />
                   <Text style={styles.label}>Start</Text>
                   <View style={styles.row}>
                     <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
@@ -723,19 +820,18 @@ function HistoryScreen({ scheduled, bgColor, cardBg, buttonColor, getCategory, h
     const start = addDays(startOfWeek(new Date()), offset * 7);
     const end = addDays(start, 6);
     const weekItems = scheduled.filter(s => {
-      const d = new Date(s.dateKey);
-      return d >= start && d <= end;
+      const d = parseDateKey(s.dateKey);
+      return d && d >= start && d <= end;
     });
-    const summary = { Chore: 0, Downtime: 0, Commitment: 0, Open: 0 };
+    const byCategory = {};
     let total = 0;
     weekItems.forEach(item => {
       const mins = Math.max(0, timeToMinutes(item.endTime || item.time) - timeToMinutes(item.time));
       const cat = getCategory(item.categoryId).name;
-      if (summary[cat] !== undefined) summary[cat] += mins;
+      byCategory[cat] = (byCategory[cat] || 0) + mins;
       total += mins;
     });
-    summary.Open = Math.max(0, 16 * 60 - total);
-    return summary;
+    return { byCategory, Chore: byCategory.Chore || 0, Open: Math.max(0, 16 * 60 - total) };
   };
 
   const prev = getWeekSummary(historyWeekOffset - 1);
@@ -755,22 +851,19 @@ function HistoryScreen({ scheduled, bgColor, cardBg, buttonColor, getCategory, h
         <TouchableOpacity onPress={() => setHistoryWeekOffset(historyWeekOffset + 1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
 
-      <View style={styles.row}>
-        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginRight: 4 }]}>
-          <Text style={styles.subtitle}>Previous</Text>
-          <Text style={styles.subtitle}>Chores {(prev.Chore/60).toFixed(1)}h</Text>
-          <Text style={styles.subtitle}>Open {(prev.Open/60).toFixed(1)}h</Text>
-        </View>
-        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginHorizontal: 2 }]}>
-          <Text style={styles.subtitle}>Current</Text>
-          <Text style={styles.subtitle}>Chores {(curr.Chore/60).toFixed(1)}h</Text>
-          <Text style={styles.subtitle}>Open {(curr.Open/60).toFixed(1)}h</Text>
-        </View>
-        <View style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg, marginLeft: 4 }]}>
-          <Text style={styles.subtitle}>Next</Text>
-          <Text style={styles.subtitle}>Chores {(next.Chore/60).toFixed(1)}h</Text>
-          <Text style={styles.subtitle}>Open {(next.Open/60).toFixed(1)}h</Text>
-        </View>
+      <View style={[styles.row, { alignItems: 'stretch' }]}>
+        {[{ title: 'Previous', summary: prev, edge: { marginRight: 4 } }, { title: 'Current', summary: curr, edge: { marginHorizontal: 2 } }, { title: 'Next', summary: next, edge: { marginLeft: 4 } }].map(col => {
+          const entries = Object.entries(col.summary.byCategory).filter(([, mins]) => mins > 0);
+          return (
+            <View key={col.title} style={[styles.summaryCard, { flex: 1, backgroundColor: cardBg }, col.edge]}>
+              <Text style={styles.subtitle}>{col.title}</Text>
+              {entries.length === 0
+                ? <Text style={styles.subtitle}>Nothing scheduled</Text>
+                : entries.map(([name, mins]) => <Text key={name} style={styles.subtitle}>{name} {(mins / 60).toFixed(1)}h</Text>)}
+              <Text style={styles.subtitle}>Open {(col.summary.Open / 60).toFixed(1)}h</Text>
+            </View>
+          );
+        })}
       </View>
 
       {days.map(d => {
@@ -1421,7 +1514,7 @@ function ProjectsScreen({ projects, setProjects, updateProject, completeProject,
           <View style={[styles.card, { backgroundColor: cardBg }]}>
             <Text style={styles.label}>Schedule this step</Text>
             <Text style={styles.label}>Date</Text>
-            <TextInput style={styles.input} value={dateKey(schedDate)} onChangeText={(t) => { const d = new Date(t); if (!isNaN(d)) setSchedDate(d); }} />
+            <TextInput style={styles.input} value={dateKey(schedDate)} onChangeText={(t) => { const d = parseDateKey(t); if (d) setSchedDate(d); }} />
             <Text style={styles.label}>Start</Text>
             <View style={styles.row}>
               <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} cardBg={cardBg} />
@@ -1577,7 +1670,7 @@ function ListsScreen({ todoItems, addTodo, updateTodo, deleteTodo, toggleTodo, n
               ) : (
                 <>
                   <Text style={styles.label}>Date</Text>
-                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = new Date(txt); if (!isNaN(d)) setSchedDate(d); }} />
+                  <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={dateKey(schedDate)} onChangeText={(txt) => { const d = parseDateKey(txt); if (d) setSchedDate(d); }} />
                   <Text style={styles.label}>Start</Text>
                   <View style={styles.row}>
                     <Dropdown value={String(schedHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setSchedHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
@@ -1779,6 +1872,7 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
       <TimePicker value={defaultDayEnd} onChange={setDefaultDayEnd} inputBg={inputBg} cardBg={cardBg} />
 
       <Text style={styles.section}>Categories</Text>
+      <Text style={styles.subtitle}>Eight categories. Pick one of the ten pastels.</Text>
       {categories.map(cat => (
         <View key={cat.id}>
           <TouchableOpacity style={[styles.card, { backgroundColor: cardBg }]} onPress={() => openEdit(cat)}>
@@ -1791,8 +1885,8 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
               <TextInput style={[styles.input, { backgroundColor: inputBg }]} value={name} onChangeText={setName} />
               <Text style={styles.label}>Color</Text>
               <View style={styles.palette}>
-                {COLOR_SCHEMES.map(s => (
-                  <TouchableOpacity key={s.name} style={[styles.swatch, { backgroundColor: s.button, borderColor: color === s.button ? '#3A3330' : '#E0D6CE' }]} onPress={() => setColor(s.button)} />
+                {PASTEL_COLORS.map(hex => (
+                  <TouchableOpacity key={hex} accessibilityLabel={hex} style={[styles.swatch, { backgroundColor: hex, borderColor: color === hex ? '#3A3330' : '#E0D6CE' }]} onPress={() => setColor(hex)} />
                 ))}
               </View>
               <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={save}><Text style={styles.buttonText}>Save</Text></TouchableOpacity>
@@ -1807,6 +1901,7 @@ function SettingsScreen({ categories, updateCategory, schemeIndex, setSchemeInde
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20 },
+  loading: { alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 24, fontWeight: '600', color: '#3A3330' },
   section: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#3A3330' },
   label: { fontSize: 13, color: '#6B5E58', marginBottom: 4, marginTop: 8 },
