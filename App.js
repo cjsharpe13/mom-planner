@@ -1,4 +1,4 @@
-// Fixed unfinished auto-detection, proper 12h times, navigation return, relative end
+// Fixed: auto nav to Day, first open slot, consistent To Do for all unfinished
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -169,7 +169,6 @@ export default function App() {
   const viewKey = dateKey(currentDate);
 
   useEffect(() => {
-    // Auto-detect unfinished from previous days
     const today = dateKey(new Date());
     const prevUnfinished = scheduled.filter(s => s.dateKey < today && !s.done);
     setUnfinished(prevUnfinished.map(s => ({
@@ -666,11 +665,28 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
       setName(prefill.name);
       setCategoryId(prefill.categoryId || 0);
       setDurationMinutes(prefill.duration || 30);
-      // Suggested start 2:00 PM
-      setStartHour(2);
-      setStartMinute(0);
-      setStartAmpm('PM');
-      const endStr = addMinutesToTime('2:00 PM', prefill.duration || 30);
+      // Find first open slot that fits
+      const dayItems = scheduled.filter(s => s.dateKey === dateKey(currentDate));
+      const sorted = [...dayItems].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+      let current = timeToMinutes(dayBounds.start);
+      let suggestedStart = current;
+      for (const item of sorted) {
+        const s = timeToMinutes(item.time);
+        if (s - current >= (prefill.duration || 30)) {
+          suggestedStart = current;
+          break;
+        }
+        current = Math.max(current, timeToMinutes(item.endTime || item.time));
+      }
+      if (current + (prefill.duration || 30) <= timeToMinutes(dayBounds.end)) {
+        suggestedStart = current;
+      }
+      const startStr = minutesToTime(suggestedStart);
+      const p = parseTime(startStr);
+      setStartHour(p.hour);
+      setStartMinute(p.minute);
+      setStartAmpm(p.ampm);
+      const endStr = addMinutesToTime(startStr, prefill.duration || 30);
       const e = parseTime(endStr);
       setEndHour(e.hour);
       setEndMinute(e.minute);
