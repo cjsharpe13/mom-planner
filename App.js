@@ -1,5 +1,5 @@
-// +/-15 buttons on timeline blocks
-import React, { useState } from 'react';
+// Fixed unfinished auto-detection, proper 12h times, navigation return, relative end
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Modal } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -148,8 +148,12 @@ export default function App() {
   const [notes, setNotes] = useState([
     { id: 1, title: 'Grocery ideas', body: 'Milk, eggs, bread' }
   ]);
+  const [unfinished, setUnfinished] = useState([]);
   const [openProjectId, setOpenProjectId] = useState(null);
   const [modal, setModal] = useState({ visible: false, title: '', message: '', onConfirm: null });
+  const [prefill, setPrefill] = useState(null);
+  const [returnToUnfinished, setReturnToUnfinished] = useState(false);
+  const [activeTab, setActiveTab] = useState('Home');
 
   const scheme = COLOR_SCHEMES[schemeIndex];
   const bgColor = scheme.bg;
@@ -163,6 +167,19 @@ export default function App() {
 
   const todayKey = dateKey(new Date());
   const viewKey = dateKey(currentDate);
+
+  useEffect(() => {
+    // Auto-detect unfinished from previous days
+    const today = dateKey(new Date());
+    const prevUnfinished = scheduled.filter(s => s.dateKey < today && !s.done);
+    setUnfinished(prevUnfinished.map(s => ({
+      id: s.id,
+      name: s.name,
+      duration: Math.max(15, timeToMinutes(s.endTime || s.time) - timeToMinutes(s.time)),
+      categoryId: s.categoryId,
+      originalId: s.id
+    })));
+  }, [scheduled]);
 
   const changeDay = (delta) => setCurrentDate(addDays(currentDate, delta));
   const goToday = () => setCurrentDate(new Date());
@@ -244,6 +261,11 @@ export default function App() {
     updateProject(projectId, { segments });
   };
 
+  const moveUnfinishedToTodo = (item) => {
+    addTodo(item.name);
+    setUnfinished(unfinished.filter(u => u.id !== item.id));
+  };
+
   const dayScheduled = scheduled.filter(s => s.dateKey === viewKey);
   const homeScheduled = scheduled.filter(s => s.dateKey === todayKey && !s.done);
 
@@ -252,14 +274,22 @@ export default function App() {
   return (
     <NavigationContainer>
       <StatusBar style="dark" />
-      <Tab.Navigator screenOptions={{
-        tabBarActiveTintColor: '#3A3330',
-        tabBarInactiveTintColor: '#6B5E58',
-        tabBarActiveBackgroundColor: buttonColor,
-        headerStyle: { backgroundColor: bgColor },
-        headerTitleStyle: { color: '#3A3330' }
-      }}>
-        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} cardBg={cardBg} getDayBounds={getDayBounds} todayKey={todayKey} getCategory={getCategory} buttonColor={buttonColor} todoItems={todoItems} notes={notes} addTodo={addTodo} addScheduled={addScheduled} projects={projects.filter(p => !p.completed)} addTodoToProject={addTodoToProject} showModal={showModal} inputBg={inputBg} />}</Tab.Screen>
+      <Tab.Navigator 
+        screenOptions={{
+          tabBarActiveTintColor: '#3A3330',
+          tabBarInactiveTintColor: '#6B5E58',
+          tabBarActiveBackgroundColor: buttonColor,
+          headerStyle: { backgroundColor: bgColor },
+          headerTitleStyle: { color: '#3A3330' }
+        }}
+        screenListeners={{
+          state: (e) => {
+            const route = e.data.state.routes[e.data.state.index];
+            setActiveTab(route.name);
+          }
+        }}
+      >
+        <Tab.Screen name="Home">{() => <HomeScreen scheduled={homeScheduled} categories={categories} bgColor={bgColor} cardBg={cardBg} getDayBounds={getDayBounds} todayKey={todayKey} getCategory={getCategory} buttonColor={buttonColor} todoItems={todoItems} notes={notes} addTodo={addTodo} addScheduled={addScheduled} projects={projects.filter(p => !p.completed)} addTodoToProject={addTodoToProject} showModal={showModal} inputBg={inputBg} unfinished={unfinished} setUnfinished={setUnfinished} setPrefill={setPrefill} setReturnToUnfinished={setReturnToUnfinished} setCurrentDate={setCurrentDate} moveUnfinishedToTodo={moveUnfinishedToTodo} setActiveTab={setActiveTab} />}</Tab.Screen>
         <Tab.Screen name="Day">{() => (
           <DayScreen
             currentDate={currentDate}
@@ -287,6 +317,13 @@ export default function App() {
             projects={projects.filter(p => !p.completed)}
             todoItems={todoItems}
             showModal={showModal}
+            prefill={prefill}
+            setPrefill={setPrefill}
+            returnToUnfinished={returnToUnfinished}
+            setReturnToUnfinished={setReturnToUnfinished}
+            setUnfinished={setUnfinished}
+            unfinished={unfinished}
+            setActiveTab={setActiveTab}
           />
         )}</Tab.Screen>
         <Tab.Screen name="Calendar">{() => (
@@ -427,7 +464,7 @@ function Dropdown({ label, value, options, onSelect, inputBg, cardBg }) {
   );
 }
 
-function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, todayKey, getCategory, buttonColor, todoItems, notes, addTodo, addScheduled, projects, addTodoToProject, showModal, inputBg }) {
+function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, todayKey, getCategory, buttonColor, todoItems, notes, addTodo, addScheduled, projects, addTodoToProject, showModal, inputBg, unfinished, setUnfinished, setPrefill, setReturnToUnfinished, setCurrentDate, moveUnfinishedToTodo, setActiveTab }) {
   const [showAdd, setShowAdd] = useState(false);
   const [newTodo, setNewTodo] = useState('');
   const [schedulingTodoId, setSchedulingTodoId] = useState(null);
@@ -440,6 +477,7 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
   const [schedEndAmpm, setSchedEndAmpm] = useState('AM');
   const [attachToProject, setAttachToProject] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [showUnfinished, setShowUnfinished] = useState(unfinished.length > 0);
 
   const sorted = [...scheduled].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = new Date();
@@ -496,6 +534,13 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
     doAdd();
   };
 
+  const startScheduleUnfinished = (item) => {
+    setPrefill(item);
+    setReturnToUnfinished(true);
+    setCurrentDate(new Date());
+    setActiveTab('Day');
+  };
+
   return (
     <ScrollView style={[styles.container, { backgroundColor: bgColor }]}>
       <Text style={styles.title}>Today</Text>
@@ -515,6 +560,28 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
         </View>
       ))}
       {sorted.length === 0 && <Text style={styles.subtitle}>Nothing scheduled yet</Text>}
+
+      {unfinished.length > 0 && (
+        <View>
+          <TouchableOpacity onPress={() => setShowUnfinished(!showUnfinished)}>
+            <Text style={styles.section}>Unfinished from previous days ({unfinished.length}) {showUnfinished ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+          {showUnfinished && unfinished.map(item => (
+            <View key={item.id} style={[styles.card, { backgroundColor: cardBg }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>{item.name}</Text>
+                <Text style={styles.subtitle}>{item.duration || 30} min</Text>
+              </View>
+              <TouchableOpacity onPress={() => startScheduleUnfinished(item)} style={{ marginRight: 8 }}>
+                <Text style={{ color: '#C97B7B' }}>Schedule</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => moveUnfinishedToTodo(item)}>
+                <Text style={{ color: '#C97B7B' }}>To Do</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      )}
 
       <Text style={styles.section}>To Do</Text>
       {openTodos.map(t => (
@@ -571,8 +638,8 @@ function HomeScreen({ scheduled, categories, bgColor, cardBg, getDayBounds, toda
   );
 }
 
-function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, adjustDuration, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, cardBg, openBg, inputBg, buttonColor, dayBounds, setDayBounds, projects, todoItems, showModal }) {
-  const [showAdd, setShowAdd] = useState(false);
+function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, updateScheduled, deleteScheduled, toggleDone, adjustDuration, savedItems, holidays, recurring, addRecurring, categories, getCategory, bgColor, cardBg, openBg, inputBg, buttonColor, dayBounds, setDayBounds, projects, todoItems, showModal, prefill, setPrefill, returnToUnfinished, setReturnToUnfinished, setUnfinished, unfinished, setActiveTab }) {
+  const [showAdd, setShowAdd] = useState(!!prefill);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [startHour, setStartHour] = useState(9);
@@ -591,6 +658,34 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   const [selectedStepId, setSelectedStepId] = useState(null);
   const [showTodoAdd, setShowTodoAdd] = useState(false);
   const [selectedTodoId, setSelectedTodoId] = useState(null);
+  const [durationMinutes, setDurationMinutes] = useState(30);
+
+  useEffect(() => {
+    if (prefill) {
+      setShowAdd(true);
+      setName(prefill.name);
+      setCategoryId(prefill.categoryId || 0);
+      setDurationMinutes(prefill.duration || 30);
+      // Suggested start 2:00 PM
+      setStartHour(2);
+      setStartMinute(0);
+      setStartAmpm('PM');
+      const endStr = addMinutesToTime('2:00 PM', prefill.duration || 30);
+      const e = parseTime(endStr);
+      setEndHour(e.hour);
+      setEndMinute(e.minute);
+      setEndAmpm(e.ampm);
+    }
+  }, [prefill]);
+
+  const updateEndFromStart = (h, m, a) => {
+    const startStr = formatTime(h, m, a);
+    const endStr = addMinutesToTime(startStr, durationMinutes);
+    const e = parseTime(endStr);
+    setEndHour(e.hour);
+    setEndMinute(e.minute);
+    setEndAmpm(e.ampm);
+  };
 
   const key = dateKey(currentDate);
   const holiday = holidays[key];
@@ -621,6 +716,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
   };
 
   const applyQuick = (mins) => {
+    setDurationMinutes(mins);
     const startStr = formatTime(startHour, startMinute, startAmpm);
     const endStr = addMinutesToTime(startStr, mins);
     const e = parseTime(endStr);
@@ -659,8 +755,23 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
     const item = { name: name.trim(), time, endTime, categoryId, important };
     if (editingId) updateScheduled(editingId, item);
     else addScheduled(item);
+    if (prefill) {
+      setUnfinished(unfinished.filter(u => u.id !== prefill.id));
+      setPrefill(null);
+      setReturnToUnfinished(false);
+      setActiveTab('Home');
+    }
     if (recur !== 'none' && !editingId) {
       addRecurring({ name: name.trim(), freq: recur, month: currentDate.getMonth() + 1, day: currentDate.getDate(), weekday: currentDate.getDay(), time, endTime, categoryId });
+    }
+    resetForm();
+  };
+
+  const cancelAdd = () => {
+    if (prefill) {
+      setPrefill(null);
+      setReturnToUnfinished(false);
+      setActiveTab('Home');
     }
     resetForm();
   };
@@ -762,6 +873,12 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
         <TouchableOpacity onPress={() => changeDay(1)} style={styles.navBtn}><Text style={styles.navBtnText}>›</Text></TouchableOpacity>
       </View>
       <TouchableOpacity style={styles.todayBtn} onPress={goToday}><Text style={styles.todayText}>Today</Text></TouchableOpacity>
+
+      {returnToUnfinished && (
+        <TouchableOpacity onPress={cancelAdd} style={{ marginBottom: 8 }}>
+          <Text style={{ color: '#C97B7B' }}>‹ Back to unfinished list</Text>
+        </TouchableOpacity>
+      )}
 
       <View style={[styles.summaryCard, { backgroundColor: cardBg }]}>
         <Text style={styles.section}>Summary</Text>
@@ -887,9 +1004,9 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
 
           <Text style={styles.label}>Start</Text>
           <View style={styles.row}>
-            <Dropdown value={String(startHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>setStartHour(o.value)} inputBg={inputBg} cardBg={cardBg} />
-            <Dropdown value={String(startMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>setStartMinute(o.value)} inputBg={inputBg} cardBg={cardBg} />
-            <Dropdown value={startAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>setStartAmpm(o.value)} inputBg={inputBg} cardBg={cardBg} />
+            <Dropdown value={String(startHour)} options={HOURS.map(h=>({label:String(h),value:h}))} onSelect={o=>{ setStartHour(o.value); updateEndFromStart(o.value, startMinute, startAmpm); }} inputBg={inputBg} cardBg={cardBg} />
+            <Dropdown value={String(startMinute).padStart(2,'0')} options={MINUTES.map(m=>({label:String(m).padStart(2,'0'),value:m}))} onSelect={o=>{ setStartMinute(o.value); updateEndFromStart(startHour, o.value, startAmpm); }} inputBg={inputBg} cardBg={cardBg} />
+            <Dropdown value={startAmpm} options={AMPM.map(a=>({label:a,value:a}))} onSelect={o=>{ setStartAmpm(o.value); updateEndFromStart(startHour, startMinute, o.value); }} inputBg={inputBg} cardBg={cardBg} />
           </View>
 
           <Dropdown label="Quick duration" value={quickDur ? `${quickDur} min` : 'None'} options={[{label:'None',value:null}, ...QUICK_DURATIONS.map(m=>({label:`${m} min`,value:m}))]} onSelect={o=>{ if(o.value) applyQuick(o.value); else setQuickDur(null); }} inputBg={inputBg} cardBg={cardBg} />
@@ -912,7 +1029,7 @@ function DayScreen({ currentDate, changeDay, goToday, scheduled, addScheduled, u
           </View>
 
           <TouchableOpacity style={[styles.button, { backgroundColor: buttonColor }]} onPress={saveItem}><Text style={styles.buttonText}>{editingId ? 'Update' : 'Add to day'}</Text></TouchableOpacity>
-          <TouchableOpacity onPress={resetForm}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
+          <TouchableOpacity onPress={cancelAdd}><Text style={styles.subtitle}>Cancel</Text></TouchableOpacity>
         </View>
       )}
     </ScrollView>
